@@ -707,6 +707,13 @@ Deux échecs répertoriés par l'utilisateur, diagnostic mené sur `logs/injecti
 - **Note coût** : l'utilisateur a demandé de **limiter les appels d'outils** (jetons) — Browse est utile mais coûteux ; privilégier le travail en local, navigateur seulement si nécessaire.
 - **Reste** : valider la publication du message de correction ; puis reprendre les issues (ordre choisi : doc + nouvelles issues d'abord, ensuite #18 ou #2).
 
+### 20. Issue #22 macOS, compression de PROMPT_REPRISE, nettoyage code mort (#2) et commentaires complets sur 34 fichiers (29/11)
+- **Message de correction publié sur developpez.net** par l'utilisateur ; ouverture dans la foulée de l'**issue #22** (`dette-technique` : portage macOS symétrique à #19 — `CGEvent` + permissions Accessibilité/TCC, `onnxruntime` conditionnel, abstraction `TextInjector` 3 OS reliée à #18, matrice CI 3 OS reliée à #1).
+- **Compression de `PROMPT_REPRISE.md` (`8904635`)** : sections 1-3 stables conservées, section 4 ramenée à ~12 lignes (état actuel + tâche immédiate + prochaines étapes uniquement) ; l'ancienne section 4/4bis intégrale a été archivée en **Annexe A** de ce journal.
+- **Nettoyage du code mort — issue #2 (8/8 points, commit `8885806`, `Closes #2`)** : suppression de `_edit_distance_at_most_two` (`punctuation.py`), `_close_help` (`main.py`), `capture.is_paused` (`capture.py`), `vad.is_speaking` (`vad.py`), `VK_RIGHT` (`shadow_buffer.py`) ; variables déballées non lues remplacées par `_` (`new_seg`, `best_combined`, `first_core`) ; `getattr(processed, "target_arg"/"choice_index", None)` remplacés par accès directs dans `main.py`.
+- **Passe complète de commentaires & docstrings pour les contributeurs externes (`8885806`)** : docstrings de modules, classes et fonctions/méthodes + commentaires en ligne ciblés sur l'ensemble des **34 fichiers Python** (`src/phenix_voice/**` et `tools/**`). Contrôle AST automatique : **0 docstring manquante sur les 34 fichiers**, `py_compile` OK, retrait d'un BOM UTF-8 parasite sur `tools/lora_train.py`.
+- **Validation** : `pytest -q` → **164 passed, 1 failed préexistant** (`test_phase1` sur `cmd_oups`, hors sujet).
+
 ---
 
 ## Annexe A20/11 - Ancienne section 4 / 4bis de PROMPT_REPRISE.md (archivee le 20/11, remplacee par un resume court)
