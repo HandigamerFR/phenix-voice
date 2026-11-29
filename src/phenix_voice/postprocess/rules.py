@@ -18,8 +18,10 @@ import unicodedata
 def normalize_key(text: str) -> str:
     """Normalise une chaîne pour la recherche d'équivalence phonétique."""
     cleaned = text.strip().lower()
+    # Ponctuation -> espace : « Mode épellation. » et « mode épellation »
+    # doivent donner la même clé.
     cleaned = re.sub(r"[.!?,;:«»\"'…]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()  # espaces multiples -> un seul
     return cleaned
 
 
@@ -39,10 +41,13 @@ def collapse_repeated_utterance(text: str) -> str:
         return text
 
     def _fold(token: str) -> str:
+        """Retire les accents (NFD + suppression des marques combinantes)."""
         decomposed = unicodedata.normalize("NFD", token)
         return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
     tokens_folded = [_fold(t) for t in tokens]
+    # p = nombre de mots de l'unité ; on teste les diviseurs de n : si
+    # l'unité de p mots se répète exactement, on ne garde qu'une copie.
     for p in range(1, n // 2 + 1):
         if n % p:
             continue
@@ -73,6 +78,7 @@ def command_keys(text: str) -> list[str]:
     keys: list[str] = []
 
     def _add(candidate: str) -> None:
+        """Ajoute une clé normalisée à la liste si elle est non vide et inédite."""
         cleaned = re.sub(r"\s+", " ", candidate).strip()
         if cleaned and cleaned not in keys:
             keys.append(cleaned)
@@ -138,6 +144,7 @@ class PhoneticRuleEngine:
     def __init__(
         self, rules_path: str | Path = "user_data/learned_rules.json"
     ) -> None:
+        """Sème les règles par défaut puis recharge celles apprises (`rules_path`)."""
         self.rules_path = Path(rules_path)
         self.utterance_rules: dict[str, str] = dict(DEFAULT_LEARNED_COMMAND_ALIASES)
         self.word_rules: dict[str, str] = {
@@ -146,6 +153,7 @@ class PhoneticRuleEngine:
         self.reload()
 
     def reload(self) -> None:
+        """Recharge les règles apprises depuis le JSON (crée le fichier s'il manque)."""
         if not self.rules_path.exists():
             self.save()
             return
@@ -156,9 +164,11 @@ class PhoneticRuleEngine:
             for k, v in data.get("word_rules", {}).items():
                 self.word_rules[k.lower().strip()] = v
         except Exception:
+            # JSON illisible ou corrompu : on garde les règles déjà en mémoire.
             pass
 
     def save(self) -> None:
+        """Écrit les deux tables de règles en JSON UTF-8."""
         self.rules_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "utterance_rules": self.utterance_rules,
@@ -197,6 +207,7 @@ class PhoneticRuleEngine:
             return raw_text
 
         norm = normalize_key(raw_text)
+        # 1) énoncé complet : la correspondance entière prime sur les règles de mots.
         if norm in self.utterance_rules:
             return self.utterance_rules[norm]
 

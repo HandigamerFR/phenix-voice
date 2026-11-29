@@ -14,6 +14,13 @@ Deux chemins d'envoi coexistent :
 Le choix est automatique via :func:`choose_send_path` (classe de la fenêtre active),
 surchargeable avec la variable d'environnement ``PHENIX_INJECTION_PATH``
 (``sendinput`` | ``messages``).
+
+Place dans le pipeline : sortie bas niveau après arbitrage des intentions
+(étape 3 du pipeline) — `DirectTextInjector.inject_text` écrit le texte validé
+dans la fenêtre active du bureau Windows.
+Entrées : chaîne de caractères + fenêtre cible (HWND).
+Sorties : événements Win32 envoyés (SendInput ou messages) et pile d'annulation
+des derniers segments injectés (`scratch_last`).
 """
 
 from __future__ import annotations
@@ -44,7 +51,10 @@ MESSAGE_PATH_WINDOW_CLASSES = frozenset({"Notepad"})
 ULONG_PTR = wintypes.WPARAM
 
 
+# --- Miroirs ctypes de la structure INPUT de Win32 (SendInput) ---------------
+
 class MOUSEINPUT(ctypes.Structure):
+    """Entrée souris (inutilisée aujourd'hui, nécessaire à l'union INPUT)."""
     _fields_ = [
         ("dx", wintypes.LONG),
         ("dy", wintypes.LONG),
@@ -56,6 +66,7 @@ class MOUSEINPUT(ctypes.Structure):
 
 
 class KEYBDINPUT(ctypes.Structure):
+    """Entrée clavier : touche virtuelle (wVk) ou unité Unicode (wScan + KEYEVENTF_UNICODE)."""
     _fields_ = [
         ("wVk", wintypes.WORD),
         ("wScan", wintypes.WORD),
@@ -66,6 +77,7 @@ class KEYBDINPUT(ctypes.Structure):
 
 
 class HARDWAREINPUT(ctypes.Structure):
+    """Entrée matérielle brute (inutilisée, nécessaire à l'union INPUT)."""
     _fields_ = [
         ("uMsg", wintypes.DWORD),
         ("wParamL", wintypes.WORD),
@@ -74,6 +86,7 @@ class HARDWAREINPUT(ctypes.Structure):
 
 
 class _INPUT_UNION(ctypes.Union):
+    """Union discriminée par `INPUT.type` : l'une des trois entrées ci-dessus."""
     _fields_ = [
         ("mi", MOUSEINPUT),
         ("ki", KEYBDINPUT),
@@ -82,6 +95,7 @@ class _INPUT_UNION(ctypes.Union):
 
 
 class INPUT(ctypes.Structure):
+    """Élément passé à `SendInput` : type d'entrée + sa charge utile."""
     _fields_ = [
         ("type", wintypes.DWORD),
         ("union", _INPUT_UNION),
@@ -137,6 +151,7 @@ def _make_unicode_events(utf16_unit: int) -> list[INPUT]:
 
 
 def _send_inputs(events: list[INPUT]) -> int:
+    """Envoie un lot d'événements via `SendInput` ; renvoie le nombre réellement accepté."""
     if not events:
         return 0
     arr_type = INPUT * len(events)
@@ -148,6 +163,7 @@ def _send_inputs(events: list[INPUT]) -> int:
 
 
 class _RECT(ctypes.Structure):
+    """Rectangle Win32 (coordonnées écran/fenêtre) pour `_GUITHREADINFO.rcCaret`."""
     _fields_ = [
         ("left", wintypes.LONG),
         ("top", wintypes.LONG),
@@ -157,6 +173,7 @@ class _RECT(ctypes.Structure):
 
 
 class _GUITHREADINFO(ctypes.Structure):
+    """Structure `GUITHREADINFO` : état GUI d'un thread, dont `hwndFocus` (enfant focalisé)."""
     _fields_ = [
         ("cbSize", wintypes.DWORD),
         ("flags", wintypes.DWORD),
@@ -170,6 +187,8 @@ class _GUITHREADINFO(ctypes.Structure):
     ]
 
 
+# Prototypes explicites : sans `argtypes`/`restype`, ctypes tronque les
+# handles en 32 bits sur Windows 64 bits et les appels crashent silencieusement.
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetForegroundWindow.argtypes = []
 user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -201,7 +220,11 @@ def get_window_class_name(hwnd: int) -> str:
 
 
 def focused_child_window(target_hwnd: int) -> int:
-    """Fenêtre réellement focalisée dans le thread de `target_hwnd` (0 si indisponible)."""
+    """Fenêtre réellement focalisée dans le thread de `target_hwnd` (0 si indisponible).
+
+    Gestion du focus cible : les messages doivent viser l'enfant focalisé
+    (l'éditeur réel, souvent un contrôle interne), pas la fenêtre racine.
+    """
     if not target_hwnd:
         return 0
     try:
@@ -251,6 +274,8 @@ def send_text_via_messages(text: str, target_hwnd: int) -> dict:
             if ch == "\r":
                 continue
             if ch == "\n":
+                # Retour ligne = touche physique (WM_CHAR '\r' seul est ignoré
+                # par le Bloc-notes de Windows 11).
                 user32.SendMessageW(focus, WM_KEYDOWN, VK_RETURN, 1)
                 user32.SendMessageW(focus, WM_KEYUP, VK_RETURN, 1)
                 count += 2
@@ -290,16 +315,22 @@ class DirectTextInjector:
     """
 
     def __init__(self, max_history: int = 20) -> None:
+        """Prépare la pile d'annulation (derniers segments injectés, `max_history` max)."""
         # Pile des derniers segments injectés (nombre de pressions Backspace nécessaires pour effacer)
         self._history_lengths: deque[int] = deque(maxlen=max_history)
         self._history_texts: deque[str] = deque(maxlen=max_history)
 
     @property
     def last_injected_text(self) -> str:
+        """Texte du dernier segment injecté ("" si l'historique est vide)."""
         return self._history_texts[-1] if self._history_texts else ""
 
     def inject_text(self, text: str) -> int:
-        """Écrit `text` directement à la position du curseur de la fenêtre active."""
+        """Écrit `text` directement à la position du curseur de la fenêtre active.
+
+        Retour : nombre de Backspace nécessaires pour effacer ce segment
+        (mémorisé pour `scratch_last`).
+        """
         if not text:
             return 0
 

@@ -7,6 +7,13 @@ commandes quotidiennes de dictée/ponctuation :
    - L'empreinte acoustique directe (.wav + DTW) de la commande,
    - Et la règle phonétique automatique « Ce que Whisper a entendu -> Ce que j'ai voulu dire »
      dans `user_data/learned_rules.json` !
+
+Place dans le pipeline : outil d'étape 1 (adaptation à la dysarthrie), ouvert
+depuis le HUD ; il écrit directement les artefacts consommés ensuite par le
+moteur (empreintes acoustiques, règles phonétiques, manifeste d'étalonnage).
+Entrées : audio micro (sounddevice, 16 kHz mono) + clics/voix de l'utilisateur.
+Sorties : WAV dans `user_data/calibration/samples/`, `manifest.json` et règles
+dans `user_data/learned_rules.json`.
 """
 
 from __future__ import annotations
@@ -42,12 +49,20 @@ from phenix_voice.stt.engine import WhisperDirectMLEngine
 
 @dataclass
 class CalibrationPrompt:
+    """Une phrase/consigne à enregistrer dans le studio.
+
+    `id` : identifiant stable (clé du manifeste) ; `category` : rubrique
+    affichée ; `expected_text` : texte cible associé à l'enregistrement ;
+    `instruction` : consigne montrée à l'utilisateur.
+    """
     id: str
     category: str
     expected_text: str
     instruction: str
 
 
+# Corpus intégré : contrôles Phénix + édition/ponctuation (étape « enrichie »),
+# complété plus bas par les prompts OTAN, le corpus naturel et le corpus complet.
 ENRICHED_PROMPTS: list[CalibrationPrompt] = [
     CalibrationPrompt(
         id="cmd_phenix_ecoute",
@@ -204,6 +219,7 @@ CORPUS_PROMPTS: list[CalibrationPrompt] = [
 # Chargé depuis le dépôt ; si le fichier est absent (installation publique),
 # seuls les 50 prompts intégrés restent disponibles.
 def _load_full_corpus_prompts() -> list[CalibrationPrompt]:
+    """Charge les phrases du corpus d'étalonnage depuis le dépôt ; liste vide si absent."""
     corpus_file = Path(__file__).resolve().parents[3] / "corpus" / "etalonnage.txt"
     if not corpus_file.is_file():
         return []
@@ -279,7 +295,12 @@ def is_stutter_command(text: str) -> bool:
 
 
 class CalibrationStudioWindow(QWidget):
-    """Fenêtre d'étalonnage avec transcription GPU immédiate et apprentissage automatique A -> B."""
+    """Fenêtre d'étalonnage avec transcription GPU immédiate et apprentissage automatique A -> B.
+
+    Enchaîne les prompts (voix ou boutons), arrête automatiquement la capture à
+    la fin de la parole (VAD), transcrit sur le GPU puis valide, rejette ou
+    marque « à réviser » chaque segment selon le mode (lecture guidée ou manuel).
+    """
 
     def __init__(
         self,
@@ -287,6 +308,12 @@ class CalibrationStudioWindow(QWidget):
         sample_rate: int = 16000,
         on_close: Callable[[], None] | None = None,
     ) -> None:
+        """Ouvre le studio.
+
+        `output_dir` : dossier de sortie (samples + manifeste) ;
+        `sample_rate` : fréquence d'enregistrement (16 kHz, exigée par Whisper) ;
+        `on_close` : rappel appelé à la fermeture (réveil de la dictée).
+        """
         super().__init__()
         self.output_dir = Path(output_dir)
         self.samples_dir = self.output_dir / "samples"
@@ -345,6 +372,7 @@ class CalibrationStudioWindow(QWidget):
         QTimer.singleShot(150, self._init_gpu_engine)
 
     def _load_existing_manifest(self) -> list[dict]:
+        """Relit les entrées déjà enregistrées du manifeste ([] si absent/corrompu)."""
         if not self.manifest_path.exists():
             return []
         try:
@@ -362,6 +390,7 @@ class CalibrationStudioWindow(QWidget):
         return 0
 
     def _init_gpu_engine(self) -> None:
+        """Charge le moteur Whisper DirectML en différé (fenêtre déjà affichée)."""
         self.heard_label.setText(
             "⏳ Chargement du moteur Whisper GPU AMD (DirectML FP16)..."
         )
@@ -372,6 +401,7 @@ class CalibrationStudioWindow(QWidget):
         )
 
     def _build_ui(self) -> None:
+        """Assemble l'interface : en-tête, carte du prompt, VU-mètre, bouton et validation."""
         self.setStyleSheet(
             """
             QWidget {
@@ -624,6 +654,7 @@ class CalibrationStudioWindow(QWidget):
         root.addWidget(self.validation_frame)
 
     def _populate_microphones(self) -> None:
+        """Remplit la liste des micros (noms dédupliqués, préfère le K66 s'il est présent)."""
         self.mic_combo.clear()
         devices = sd.query_devices()
         k66_index_in_combo = 0
@@ -640,6 +671,11 @@ class CalibrationStudioWindow(QWidget):
         self.mic_combo.setCurrentIndex(k66_index_in_combo)
 
     def _load_prompt(self, index: int, *, auto: bool = False) -> None:
+        """Affiche le prompt `index` et remet l'état d'enregistrement à zéro.
+
+        `auto=True` : navigation automatique (lecture guidée) qui conserve la
+        référence « dernier validé » ; navigation manuelle (⬅️/⏭) qui la perd.
+        """
         # Changement de phrase : on repart à zéro côté tentatives ; rechargement
         # du MÊME prompt (« j'ai fourché ») conserve le compteur d'essais.
         if index != self.current_index:
@@ -673,6 +709,7 @@ class CalibrationStudioWindow(QWidget):
 
     # --- Mode « Lecture guidée » (zéro clic) -------------------------------
     def _toggle_guided(self) -> None:
+        """Bascule lecture guidée ON/OFF (OFF : validation manuelle ✅/🔄)."""
         self._guided = self.guided_btn.isChecked()
         self.guided_btn.setText(
             "🚀 Lecture guidée : ON" if self._guided else "🚀 Lecture guidée : OFF"
@@ -681,6 +718,7 @@ class CalibrationStudioWindow(QWidget):
             self.validation_frame.setVisible(self._current_audio is not None)
 
     def _update_review_button(self) -> None:
+        """Met à jour le compteur « ⚠️ Réviser » (masqué si la file est vide)."""
         n = len(self._review_ids)
         self.review_btn.setText(f"⚠️ Réviser : {n}")
         self.review_btn.setVisible(n > 0)
@@ -808,12 +846,14 @@ class CalibrationStudioWindow(QWidget):
         self._save_manifest()
 
     def _save_manifest(self) -> None:
+        """Réécrit intégralement `manifest.json` (remplacement, pas de fusion)."""
         with open(self.manifest_path, "w", encoding="utf-8") as f:
             json.dump(
                 {"samples": self.recorded_entries}, f, ensure_ascii=False, indent=2
             )
 
     def _load_wav(self, path: Path) -> np.ndarray | None:
+        """Lit un WAV 16 bits en float32 -1..1 ; `None` si absent ou illisible."""
         try:
             with wave.open(str(path), "rb") as wf:
                 data = wf.readframes(wf.getnframes())
@@ -823,12 +863,14 @@ class CalibrationStudioWindow(QWidget):
             return None
 
     def _skip_current(self) -> None:
+        """Passe au prompt suivant ; ferme le studio s'il n'y en a plus."""
         if self.current_index + 1 < len(self.prompts):
             self._load_prompt(self.current_index + 1)
         else:
             self.close()
 
     def _prev_current(self) -> None:
+        """Revient au prompt précédent (sans rien effacer)."""
         if self.current_index > 0:
             self._load_prompt(self.current_index - 1)
 
@@ -839,6 +881,13 @@ class CalibrationStudioWindow(QWidget):
         time_info: object,
         status: sd.CallbackFlags,
     ) -> None:
+        """Empile les blocs captés et détecte la fin de parole — exécuté en THREAD AUDIO.
+
+        La détection de fin de parole ne pose qu'un drapeau
+        (`_auto_stop_requested`) : l'arrêt réel de la capture est fait par
+        `_update_meter` (thread GUI), seul endroit autorisé à manipuler les
+        widgets de l'interface.
+        """
         if not self._is_recording:
             return
         mono = indata[:, 0].copy()
@@ -855,6 +904,12 @@ class CalibrationStudioWindow(QWidget):
                 break
 
     def _update_meter(self) -> None:
+        """Tick du QTimer (50 ms, thread GUI) : consomme la fin de parole et anime le VU-mètre.
+
+        C'est ici que `_auto_stop_requested` (posé en thread audio) déclenche
+        l'arrêt de la capture : le passage d'information se fait uniquement par
+        le drapeau, jamais par un appel direct entre les deux threads.
+        """
         if self._auto_stop_requested and self._is_recording:
             # Fin de parole détectée automatiquement -> arrêt sans clic.
             self._auto_stop_requested = False
@@ -874,6 +929,7 @@ class CalibrationStudioWindow(QWidget):
         self.peak_info_label.setText(f"Pic : {peak:.4f} ({pct}%)")
 
     def _trim_silence(self, pcm: np.ndarray) -> np.ndarray:
+        """Coupe le silence en tête/queue via le VAD Silero (marge de 8/10 blocs)."""
         self.vad.reset_states()
         probs = [
             self.vad.process_chunk(pcm[i : i + CHUNK_SAMPLES])
@@ -887,6 +943,7 @@ class CalibrationStudioWindow(QWidget):
         return pcm[s:e]
 
     def _toggle_recording(self) -> None:
+        """Démarre la capture sur le micro sélectionné, ou l'arrête si elle tourne (clic)."""
         if not self._is_recording:
             dev_id = self.mic_combo.currentData()
             self._recorded_chunks.clear()
@@ -972,12 +1029,14 @@ class CalibrationStudioWindow(QWidget):
         sd.play(self._current_audio, self.sample_rate)
 
     def _stop_playback(self) -> None:
+        """Arrête toute lecture en cours (best-effort, silencieux si rien ne joue)."""
         try:
             sd.stop()
         except Exception:
             pass
 
     def _discard_and_retry(self) -> None:
+        """Jette l'enregistrement courant et relance automatiquement le MÊME prompt."""
         self._stop_playback()
         self.play_btn.setEnabled(False)
         self._current_audio = None
@@ -988,6 +1047,7 @@ class CalibrationStudioWindow(QWidget):
         QTimer.singleShot(500, self._auto_start_recording)
 
     def _save_wav(self, path: Path, audio_f32: np.ndarray) -> None:
+        """Écrit le signal float32 en WAV PCM 16 bits mono à `self.sample_rate`."""
         pcm16 = np.clip(audio_f32 * 32767.0, -32768, 32767).astype(np.int16)
         with wave.open(str(path), "wb") as wf:
             wf.setnchannels(1)
@@ -996,6 +1056,12 @@ class CalibrationStudioWindow(QWidget):
             wf.writeframes(pcm16.tobytes())
 
     def _validate_and_next(self) -> None:
+        """Valide le segment courant : sauvegarde WAV, apprend la règle A -> B, passe au suivant.
+
+        Apprend aussi les 2 premières alternatives comme mappings du même texte
+        cible, met à jour le manifeste et la file de révision, puis enchaîne sur
+        le prompt suivant (auto en lecture guidée, sinon navigation classique).
+        """
         if self._current_audio is None:
             return
         self._stop_playback()
@@ -1087,6 +1153,7 @@ class CalibrationStudioWindow(QWidget):
 
 
 def main() -> None:
+    """Lance le studio en application autonome (hors de Phénix Voice, pour le développement)."""
     app = QApplication(sys.argv)
     win = CalibrationStudioWindow()
     win.show()

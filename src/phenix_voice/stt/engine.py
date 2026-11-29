@@ -1,4 +1,20 @@
-"""Moteur de transcription local Whisper accéléré sur GPU AMD via ONNX Runtime DirectML."""
+"""Moteur de transcription local Whisper accéléré sur GPU AMD via ONNX Runtime DirectML.
+
+Place dans le pipeline : **étage 2** (« Moteur Acoustique Adaptatif ») — reçoit
+les segments audio validés par le VAD (étage 1) et produit les hypothèses de
+texte envoyées au post-traitements (étage 3).
+
+Entrées : segment mono 16 kHz float32 (+ prompt initial et langue optionnels).
+Sorties : `TranscriptionResult` — texte principal, alternatives pour la fenêtre
+« Corriger ça », confiance moyenne, timings (encodeur / décodeur) et palier utilisé.
+
+Repères pour le lecteur :
+- 100 % local : modèles téléchargés au premier lancement, puis lus hors-ligne ;
+- paliers (buckets) de trames fixes : DirectML garde un plan GPU compilé ;
+- IO-binding : tenseurs échangés directement sur le GPU, sans copie CPU ;
+- décodage glouton (greedy) + pénalité anti-boucle, avec collecte des seconds
+  choix pour remplir les alternatives de correction.
+"""
 
 from __future__ import annotations
 
@@ -20,14 +36,14 @@ class TranscriptionResult:
     """Résultat enrichi d'une transcription vocale."""
 
     text: str
-    alternatives: list[str] = field(default_factory=list)
-    confidence: float = 1.0
-    encoder_ms: float = 0.0
-    decoder_ms: float = 0.0
-    total_ms: float = 0.0
-    audio_duration_s: float = 0.0
-    bucket_frames: int = 0
-    provider: str = "DmlExecutionProvider"
+    alternatives: list[str] = field(default_factory=list)  # secondes hypothèses pour « Corriger ça »
+    confidence: float = 1.0  # probabilité softmax moyenne des tokens générés
+    encoder_ms: float = 0.0  # durée de l'étage encodeur seul (ms)
+    decoder_ms: float = 0.0  # durée du décodage token par token (ms)
+    total_ms: float = 0.0  # durée totale de l'appel à transcribe (ms)
+    audio_duration_s: float = 0.0  # durée réelle du segment d'entrée (s)
+    bucket_frames: int = 0  # palier de trames utilisé (voir BUCKETS_FRAMES)
+    provider: str = "DmlExecutionProvider"  # backend ONNX effectivement utilisé
 
 
 def build_alternatives(
@@ -53,6 +69,7 @@ def build_alternatives(
     main_key = main_text.strip().casefold()
 
     def _try(seq: list[int]) -> None:
+        """Décode la séquence de jetons `seq` et l'ajoute aux alternatives si elle est nouvelle et non vide."""
         if len(alternatives) >= num_alternatives:
             return
         text = decode(seq).strip()
@@ -94,6 +111,8 @@ def _resolve_local_or_download(repo_id: str, filename: str) -> str:
     """Charge le fichier du modèle 100 % hors-ligne depuis le disque local s'il est déjà présent
     (aucune requête réseau émise, même au démarrage). Ne télécharge qu'à la toute première installation.
     """
+    # 1er essai : disque local uniquement (aucun réseau) ; le repli vers le dépôt
+    # HuggingFace n'intervient que si le fichier est absent (première installation).
     try:
         return hf_hub_download(repo_id, filename, local_files_only=True)
     except Exception:
@@ -131,7 +150,11 @@ class WhisperDirectMLEngine:
     # Palier rapide par défaut (1200 trames = 12,0s) : garantit une reconnaissance précise de la diction
     # dysarthrique et des commandes tout en maintenant ~450-700 ms sur l'AMD Radeon RX 5700 XT
     FAST_BUCKET_FRAMES: int = 1200
+    # Paliers disponibles (trames) : au-delà de 3000, on sort de la forme
+    # canonique Whisper (30 s de trames).
     BUCKETS_FRAMES: tuple[int, ...] = (1200, 3000)
+    # Prompt initial « calibré » : oriente le décodage vers les commandes vitales
+    # et la ponctuation du logiciel (contexte injecté à chaque segment).
     DEFAULT_CALIBRATED_PROMPT: str = (
         "Écoute, Au repos, Corriger ça, Annuler sans apprendre, Mode épellation, Fin épellation, "
         "point à la ligne, point d'interrogation, point d'exclamation, virgule, reconnaissance vocale adaptée."
@@ -146,12 +169,23 @@ class WhisperDirectMLEngine:
         warmup_buckets: tuple[int, ...] = (1200,),
         finetuned_dir: str | Path | None = Path("models/finetuned"),
     ) -> None:
+        """Prépare le moteur : backend ONNX, tokenizer, sessions ONNX et warmup.
+
+        :param repo_id: dépôt HuggingFace du modèle Whisper (graphes ONNX fp16).
+        :param language: langue par défaut du décodage (`"fr"`).
+        :param cache_dir: dossier local des graphes ONNX patchés (jamais de réseau s'ils existent).
+        :param prefer_dml: tente le GPU AMD via DirectML, sinon repli CPU.
+        :param warmup_buckets: paliers pré-compilés au démarrage (évite le pic de la 1re phrase).
+        :param finetuned_dir: dossier des graphes finetunes (fusion LoRA) ; ignoré s'il est incomplet.
+        """
         self.repo_id = repo_id
         self.language = language
         self.cache_dir = Path(cache_dir)
         self.finetuned_dir = Path(finetuned_dir) if finetuned_dir else None
 
         available_providers = ort.get_available_providers()
+        # DirectML = GPU AMD : choisi s'il est disponible (IO-binding activé),
+        # sinon repli sur le CPU pur.
         if prefer_dml and "DmlExecutionProvider" in available_providers:
             self.providers = ["DmlExecutionProvider", "CPUExecutionProvider"]
             self.active_provider = "DmlExecutionProvider"
@@ -180,8 +214,11 @@ class WhisperDirectMLEngine:
 
         # Chargement des sessions ONNX (100 % local, zéro requête réseau)
         so = ort.SessionOptions()
-        so.log_severity_level = 3
+        so.log_severity_level = 3  # n'affiche que les erreurs (3 = ERROR)
+        # Mémoire non prévue à l'avance : incompatible avec l'IO-binding DirectML
+        # et les formes dynamiques des paliers.
         so.enable_mem_pattern = False
+        # Un seul graphe exécuté à la fois → plan d'exécution GPU stable.
         so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
         # Modeles finetunes locaux (fusion LoRA -> tools/export_onnx.py) :
@@ -257,9 +294,14 @@ class WhisperDirectMLEngine:
             self.dec_past_session.run(None, {"input_ids": next_id, **past})
 
     def _select_bucket_frames(self, audio_samples: int, sr: int = 16000) -> int:
-        """Utilise le palier fixe rapide (600 trames = 6s) pour 98 % des souffles de dictée (<= 5,4s)
-        afin que DirectML conserve son plan d'exécution GPU compilé sans aucune recompilation.
+        """Choisit le plus petit palier de trames (bucket) capable d'accueillir le segment.
+
+        Privilégie le palier fixe rapide (FAST_BUCKET_FRAMES = 1200 trames = 12 s),
+        qui couvre 98 % des souffles de dictée (<= 5,4 s) : DirectML conserve alors
+        son plan d'exécution GPU compilé, sans recompilation coûteuse.
         """
+        # 100 trames/s (pas de 10 ms) + 0,6 s de marge pour le padding de silence
+        # ajouté en fin de segment.
         needed_frames = int(np.ceil((audio_samples / sr + 0.6) * 100))
         for bucket in self.BUCKETS_FRAMES:
             if needed_frames <= bucket:
@@ -308,11 +350,25 @@ class WhisperDirectMLEngine:
         num_alternatives: int = 9,
         language: str | None = None,
     ) -> TranscriptionResult:
-        """Transcrit un segment audio 16 kHz mono float32 et génère également des alternatives proches."""
+        """Transcrit un segment audio 16 kHz mono float32 et génère également des alternatives proches.
+
+        Étapes : rejet des segments quasi vides → normalisation du gain (AGC) →
+        Log-Mel sur le palier choisi → encodeur → décodeur glouton avec KV-cache →
+        alternatives de correction.
+
+        :param audio_pcm: signal mono 16 kHz float32 dans [-1, 1].
+        :param initial_prompt: contexte de vocabulaire (calibrage par défaut si ``None``).
+        :param max_new_tokens: nombre maximal de tokens générés.
+        :param num_alternatives: quota d'alternatives de la fenêtre « Corriger ça ».
+        :param language: langue du segment (``None`` = langue du moteur, ``"en"`` pour l'épellation).
+        :return: ``TranscriptionResult`` — texte, alternatives, confiance et timings.
+        """
         t_start = time.perf_counter()
         audio = np.asarray(audio_pcm, dtype=np.float32).reshape(-1)
         audio_duration_s = len(audio) / 16000.0
         peak = float(np.max(np.abs(audio))) if len(audio) > 0 else 0.0
+        # Segment quasi vide : < 150 ms ou crête < 0,08 % de pleine échelle
+        # (souffle, clic) → sortie immédiate sans passer par le GPU.
         if audio_duration_s < 0.15 or peak < 8e-4:
             return TranscriptionResult(
                 text="",
@@ -333,6 +389,8 @@ class WhisperDirectMLEngine:
 
         # 1. Passage Encodeur (GPU DirectML)
         t_enc0 = time.perf_counter()
+        # IO-binding : entrées/sorties bindées directement sur le GPU (device
+        # "dml"), zéro copie CPU ↔ GPU — facteur clé de la latence basse.
         if self.use_gpu_iobinding:
             io_enc = self.enc_session.io_binding()
             io_enc.bind_cpu_input("input_features", mel)
@@ -356,6 +414,8 @@ class WhisperDirectMLEngine:
                 io_dec.bind_output(name, "dml", 0)
             self.dec_session.run_with_iobinding(io_dec)
             dec_outs = io_dec.get_outputs()
+            # On ne conserve que les logits de la dernière position
+            # (décodage autorégressif : un token à la fois).
             logits = dec_outs[0].numpy()[0, -1, :].astype(np.float64)
             past_gpu = dict(zip(self.dec_out_names[1:], dec_outs[1:]))
             enc_kv_gpu = {
@@ -406,12 +466,15 @@ class WhisperDirectMLEngine:
                         logits[prev_tok] *= 1.2
 
             # Recherche ultra-rapide des 2 meilleurs tokens avant calcul des probabilités
+            # (argpartition ≈ O(n), bien plus rapide qu'un tri complet sur le vocabulaire).
             top2_idx = np.argpartition(logits, -2)[-2:]
             if logits[top2_idx[0]] < logits[top2_idx[1]]:
                 top2_idx = top2_idx[::-1]
             best_tok = int(top2_idx[0])
             second_tok = int(top2_idx[1])
 
+            # Softmax numérique : on soustrait le logit max avant exp() pour éviter
+            # tout débordement, sans changer les probabilités obtenues.
             shifted = logits - logits[best_tok]
             denom = float(np.sum(np.exp(shifted)))
             best_prob = 1.0 / denom
@@ -458,11 +521,15 @@ class WhisperDirectMLEngine:
         decoder_ms = (time.perf_counter() - t_dec0) * 1000.0
         total_ms = (time.perf_counter() - t_start) * 1000.0
 
-        # Si le souffle dépassait 5,4s (palier > 600), ré-amorcer immédiatement le palier rapide 600
+        # Si le segment n'a pas tenu dans le palier rapide (1200 trames), DirectML
+        # a compilé un autre plan : on relance donc le warmup du palier rapide, le
+        # plus utilisé, pour repartir sur le chemin GPU déjà compilé.
         if bucket_frames != self.FAST_BUCKET_FRAMES:
             self._warmup((self.FAST_BUCKET_FRAMES,))
 
         main_text = self.tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
+        # Confiance = probabilité softmax moyenne des tokens retenus (proche de 1
+        # quand le décodeur était sûr de chaque token).
         mean_conf = float(np.mean(token_probs)) if token_probs else 0.0
 
         # Construction des alternatives les plus plausibles (fenêtre « Corriger ça »,

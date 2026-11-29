@@ -130,6 +130,7 @@ class CorrectionWindow(QWidget):
         on_close: Callable[[], None] | None,
         on_enter_spelling: Callable[[], None] | None = None,
     ) -> None:
+        """Initialise la fenêtre de correction flottante (`WA_ShowWithoutActivating`, toujours au premier plan)."""
         super().__init__(None)
         self.on_select_alternative = on_select_alternative
         self.on_toggle_learn_mode = on_toggle_learn_mode
@@ -152,6 +153,7 @@ class CorrectionWindow(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
+        """Construit l'en-tête (mode apprendre/sans apprendre, épellation), la grille 3×3 et le champ éditable."""
         self.setStyleSheet(
             """
             QWidget { background-color: #0f172a; }
@@ -306,6 +308,7 @@ class CorrectionWindow(QWidget):
     def open_panel(
         self, target_text: str, alternatives: list[str], learn_enabled: bool
     ) -> None:
+        """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
         count = sum(1 for a in alternatives if a and a.strip())
         self.title_label.setText(
@@ -382,6 +385,7 @@ class CorrectionWindow(QWidget):
             self._programmatic_edit = False
 
     def close_panel(self) -> None:
+        """Masque la fenêtre de correction et vide le champ sans déclencher `on_correction_text_changed`."""
         self.hide()
         self._programmatic_edit = True
         try:
@@ -392,6 +396,7 @@ class CorrectionWindow(QWidget):
     # --- Événements internes --------------------------------------------------
 
     def _ensure_position(self) -> None:
+        """Positionne la fenêtre centrée horizontalement sous la barre HUD lors de la première ouverture."""
         if self._positioned_once:
             return
         screen = QApplication.primaryScreen()
@@ -404,10 +409,12 @@ class CorrectionWindow(QWidget):
         self._positioned_once = True
 
     def _request_close(self) -> None:
+        """Notifie le contrôleur de la demande de fermeture (bouton ✕ Fermer)."""
         if self.on_close:
             self.on_close()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
+        """Intercepte la fermeture native de la fenêtre pour annuler la correction en cours sans rien injecter."""
         # Fermer la fenêtre (✕ ou titre) = annuler la correction en cours :
         # rien n'a été inséré, l'utilisateur change simplement d'avis.
         if self.on_close:
@@ -415,17 +422,20 @@ class CorrectionWindow(QWidget):
         super().closeEvent(event)
 
     def _on_correction_text_changed(self, text: str) -> None:
+        """Propage les éditions humaines du champ vers le contrôleur (ignore les mises à jour programmatiques)."""
         if self._programmatic_edit:
             return
         if self.on_correction_text_changed:
             self.on_correction_text_changed(text)
 
     def _on_apply_manual_clicked(self) -> None:
+        """Valide et injecte le texte actuellement présent dans le champ éditable."""
         text = self.correction_edit.text().strip()
         if text:
             self.on_apply_manual_correction(text)
 
     def _on_add_spoken_form_clicked(self) -> None:
+        """Déclenche l'enregistrement d'une forme orale personnelle à partir du texte du champ."""
         if self.on_add_spoken_form:
             self.on_add_spoken_form(self.correction_edit.text())
 
@@ -454,6 +464,7 @@ class SpellingWindow(QWidget):
         on_apply: Callable[[str], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
+        """Initialise la fenêtre d'épellation flottante (`WA_ShowWithoutActivating`, toujours au premier plan)."""
         super().__init__(None)
         self.on_text_changed = on_text_changed
         self.on_apply = on_apply
@@ -472,6 +483,7 @@ class SpellingWindow(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
+        """Construit le champ d'épellation haute visibilité (60 px en haut), l'en-tête et le bouton d'application."""
         self.setStyleSheet(
             """
             QWidget { background-color: #0f172a; }
@@ -570,6 +582,7 @@ class SpellingWindow(QWidget):
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
     def open_window(self, prefill: str, from_correction: bool) -> None:
+        """Affiche la fenêtre d'épellation en mode modifiable (depuis la correction) ou miroir lecture seule."""
         self._from_correction = from_correction
         # Curseur en FIN du pré-rempli : le premier chunk épelé s'ajoute à la suite.
         self._set_text_programmatic(prefill, cursor=len(prefill))
@@ -631,6 +644,7 @@ class SpellingWindow(QWidget):
             self._programmatic_edit = False
 
     def close_window(self) -> None:
+        """Masque la fenêtre d'épellation et réinitialise son champ sans déclencher de rappel."""
         self.hide()
         self._set_text_programmatic("")
         self._from_correction = False
@@ -653,6 +667,7 @@ class SpellingWindow(QWidget):
             self._programmatic_edit = False
 
     def _ensure_position(self) -> None:
+        """Positionne la fenêtre centrée sous la barre HUD lors de la première ouverture."""
         if self._positioned_once:
             return
         screen = QApplication.primaryScreen()
@@ -665,27 +680,32 @@ class SpellingWindow(QWidget):
         self._positioned_once = True
 
     def _request_close(self) -> None:
+        """Notifie le contrôleur de la sortie du mode épellation (bouton ✕ Fin épellation)."""
         if self.on_close:
             self.on_close()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
+        """Intercepte la fermeture native de la fenêtre pour quitter proprement le mode épellation."""
         # Fermer la fenêtre (✕ ou titre) = sortir du mode épellation.
         if self.on_close:
             self.on_close()
         super().closeEvent(event)
 
     def _on_text_changed(self, text: str) -> None:
+        """Propage les éditions humaines du champ d'épellation vers le contrôleur."""
         if self._programmatic_edit:
             return
         if self.on_text_changed:
             self.on_text_changed(text)
 
     def _on_clear_clicked(self) -> None:
+        """Vide le champ d'épellation (et répercute le vidage sur la correction en attente si applicable)."""
         self._set_text_programmatic("")
         if self._from_correction and self.on_text_changed:
             self.on_text_changed("")
 
     def _on_apply_clicked(self) -> None:
+        """Valide et injecte le texte épelé lorsque la fenêtre a été ouverte depuis la correction."""
         text = self.spell_edit.text().strip()
         if text and self.on_apply:
             self.on_apply(text)
@@ -717,6 +737,7 @@ class PhenixHUD(QWidget):
         on_edit_field_clicked: Callable[[str, int], None] | None = None,
         on_open_studio: Callable[[], None] | None = None,
     ) -> None:
+        """Initialise la barre HUD sans focus, connecte les signaux inter-threads et crée les fenêtres filles."""
         super().__init__(None)
         self.on_toggle_mute = on_toggle_mute
         self.on_toggle_sleep = on_toggle_sleep
@@ -812,10 +833,12 @@ class PhenixHUD(QWidget):
         self._position_top_center()
 
     def showEvent(self, event) -> None:  # type: ignore[override]
+        """Applique le style étendu Win32 `WS_EX_NOACTIVATE` dès l'affichage de la barre."""
         super().showEvent(event)
         self._enforce_win32_noactivate()
 
     def _enforce_win32_noactivate(self) -> None:
+        """Force les drapeaux Win32 `WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` sur le HWND."""
         hwnd = int(self.winId())
         if hwnd:
             ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
@@ -833,6 +856,7 @@ class PhenixHUD(QWidget):
                 )
 
     def _build_ui(self) -> None:
+        """Construit la carte principale de la barre HUD, la popup de symbole ambigu et le tiroir d'aide."""
         outer = QVBoxLayout(self)
         outer.setContentsMargins(6, 6, 6, 6)
 
@@ -1044,6 +1068,7 @@ class PhenixHUD(QWidget):
         self.setFixedWidth(1240)
 
     def _position_top_center(self) -> None:
+        """Place la barre HUD en haut au centre de l'écran principal."""
         screen = QApplication.primaryScreen()
         if screen:
             geo = screen.availableGeometry()
@@ -1052,19 +1077,23 @@ class PhenixHUD(QWidget):
             self.move(x, y)
 
     def set_state(self, state: MicState) -> None:
+        """Change l'état visuel du badge microphone (thread-safe via signal Qt)."""
         self.signals.state_changed.emit(state.value)
 
     def set_transcript(
         self, text: str, latency_ms: float, alternatives_info: str = ""
     ) -> None:
+        """Affiche la dernière transcription et sa latence GPU dans la barre HUD (thread-safe)."""
         self.signals.transcript_ready.emit(text, latency_ms, alternatives_info)
 
     def show_correction_panel(
         self, target_text: str, alternatives: list[str], learn_enabled: bool = True
     ) -> None:
+        """Demande l'ouverture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_opened.emit(target_text, alternatives, learn_enabled)
 
     def hide_correction_panel(self) -> None:
+        """Demande la fermeture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_closed.emit()
 
     def set_correction_edit_text(
@@ -1102,6 +1131,7 @@ class PhenixHUD(QWidget):
             self.signals.spelling_text_append.emit(chunk)
 
     def show_help(self, help_text: str, visible: bool = True) -> None:
+        """Affiche ou masque le tiroir d'aide contextuelle « Que puis-je dire ? » (thread-safe)."""
         self.signals.help_toggled.emit(help_text, visible)
 
     def show_symbol_choice(self, form: str, labels: list[str]) -> None:
@@ -1113,16 +1143,19 @@ class PhenixHUD(QWidget):
         self.signals.symbol_choice_hidden.emit()
 
     def _shrink_to_content(self) -> None:
+        """Recalcule la hauteur de la barre HUD après ouverture ou fermeture d'un tiroir."""
         self.card.adjustSize()
         self.adjustSize()
         self.resize(self.width(), self.sizeHint().height())
 
     def _apply_help_slot(self, help_text: str, visible: bool) -> None:
+        """Slot GUI : met à jour le HTML de l'aide et redimensionne la barre."""
         self.help_label.setText(help_text)
         self.help_frame.setVisible(visible)
         self._shrink_to_content()
 
     def _apply_symbol_choice_slot(self, form: str, labels: list[str]) -> None:
+        """Slot GUI : reconstruit et affiche les boutons de désambiguïsation symbole/mot."""
         # Boutons reconstruits à chaque ouverture (voix « choix un/deux » ou clic)
         while self.symbol_btn_row.count():
             item = self.symbol_btn_row.takeAt(0)
@@ -1145,12 +1178,14 @@ class PhenixHUD(QWidget):
         self._shrink_to_content()
 
     def _apply_symbol_choice_hidden_slot(self) -> None:
+        """Slot GUI : masque la popup de choix de symbole et ajuste la hauteur de la barre."""
         if not self.symbol_frame.isVisible():
             return
         self.symbol_frame.setVisible(False)
         self._shrink_to_content()
 
     def _apply_state_slot(self, state_val: str) -> None:
+        """Slot GUI : applique la couleur et le libellé du badge correspondant à `state_val`."""
         state = MicState(state_val)
         color, badge_text, default_hint = STATE_STYLE_MAP[state]
         self.status_badge.setText(badge_text)
@@ -1167,6 +1202,7 @@ class PhenixHUD(QWidget):
     def _apply_transcript_slot(
         self, text: str, latency_ms: float, alt_info: str
     ) -> None:
+        """Slot GUI : affiche le texte transcrit (tronqué à 110 car.) et la latence en millisecondes."""
         if latency_ms > 0:
             self.latency_label.setText(f"⚡ {latency_ms:.0f} ms · AMD DirectML FP16")
         display = text.replace("\n", " ↵ ")
@@ -1180,6 +1216,7 @@ class PhenixHUD(QWidget):
     def _apply_open_correction_slot(
         self, target_text: str, alternatives: list[str], learn_enabled: bool
     ) -> None:
+        """Slot GUI : ouvre `CorrectionWindow` et synchronise la position initiale du curseur."""
         # La popup de choix de symbole ne doit pas chevaucher la fenêtre de correction
         if self.symbol_frame.isVisible():
             self.symbol_frame.setVisible(False)
@@ -1190,13 +1227,16 @@ class PhenixHUD(QWidget):
         )
 
     def _apply_close_correction_slot(self) -> None:
+        """Slot GUI : ferme `CorrectionWindow` et réinitialise le curseur mémorisé."""
         self.correction_window.close_panel()
         self._correction_cursor_pos = 0
 
     def _apply_correction_edit_text_slot(self, text: str, cursor: int) -> None:
+        """Slot GUI : réécrit le champ de `CorrectionWindow` en restaurant éventuellement le curseur."""
         self.correction_window.set_edit_text(text, None if cursor < 0 else cursor)
 
     def _apply_spelling_opened_slot(self, prefill: str, from_correction: bool) -> None:
+        """Slot GUI : ouvre `SpellingWindow` (placée sous `CorrectionWindow` si celle-ci est visible)."""
         # La popup de choix de symbole ne doit pas chevaucher la fenêtre d'épellation
         if self.symbol_frame.isVisible():
             self.symbol_frame.setVisible(False)
@@ -1210,16 +1250,19 @@ class PhenixHUD(QWidget):
             self.spelling_window.move(cg.left(), cg.bottom() + 10)
 
     def _apply_spelling_closed_slot(self) -> None:
+        """Slot GUI : ferme `SpellingWindow` et réinitialise l'état du curseur d'épellation."""
         self.spelling_window.close_window()
         self._spelling_window_active = False
         self._spelling_cursor_pos = 0
 
     def _on_spelling_cursor_moved(self, _old_pos: int, new_pos: int) -> None:
+        """Suit en thread GUI la position du curseur de `spell_edit` et met à jour le curseur partagé."""
         # `cursorPositionChanged` transmet (ancienne, nouvelle) position.
         self._spelling_cursor_pos = new_pos
         self._shared_insert_pos = new_pos
 
     def _on_correction_cursor_moved(self, _old_pos: int, new_pos: int) -> None:
+        """Suit en thread GUI la position du curseur de `correction_edit` et met à jour le curseur partagé."""
         self._correction_cursor_pos = new_pos
         self._shared_insert_pos = new_pos
 
@@ -1275,20 +1318,25 @@ class PhenixHUD(QWidget):
         return False
 
     def _apply_spelling_text_set_slot(self, text: str, cursor: int) -> None:
+        """Slot GUI : remplace le texte miroir de `SpellingWindow` en positionnant le curseur."""
         self.spelling_window.set_text(text, None if cursor < 0 else cursor)
 
     def _apply_spelling_append_slot(self, chunk: str) -> None:
+        """Slot GUI : insère un chunk épelé à la position courante du curseur dans `SpellingWindow`."""
         self.spelling_window.append_text(chunk)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        """Démarre le déplacement manuel de la barre HUD par glisser-déposer (clic gauche)."""
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_offset = (
                 event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             )
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        """Déplace la barre HUD tant que le bouton gauche de la souris est maintenu."""
         if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
             self.move(event.globalPosition().toPoint() - self._drag_offset)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        """Termine le glisser-déposer de la barre HUD."""
         self._drag_offset = None

@@ -35,6 +35,7 @@ MODEL_ID = "openai/whisper-large-v3-turbo"
 
 
 def main() -> int:
+    """Chronomètre un vrai pas LoRA (forward + backward + AdamW) sur le GPU ROCm."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=5, help="pas d'entraînement chronométrés")
     parser.add_argument(
@@ -98,6 +99,7 @@ def main() -> int:
     _orig_forward = _whisper.forward
 
     def _compat_forward(*args, **kwargs):
+        """Retire input_ids/inputs_embeds nuls avant d'appeler le forward Whisper."""
         for key in ("input_ids", "inputs_embeds"):
             if kwargs.get(key) is None:
                 kwargs.pop(key, None)
@@ -117,6 +119,7 @@ def main() -> int:
         _orig_enc_forward = _enc.forward
 
         def _enc_forward(input_features, attention_mask=None, **kwargs):
+            """Ajuste max_source_positions et embed_positions à la taille réelle du batch."""
             n = input_features.shape[-1]
             saved = (_enc.config.max_source_positions, _enc.embed_positions.num_embeddings)
             _enc.config.max_source_positions = n // 2
@@ -154,6 +157,7 @@ def main() -> int:
     labels = torch.randint(0, model.config.vocab_size, (args.batch, 44), device="cuda")
 
     def one_step() -> float:
+        """Un pas d'entraînement : autocast bf16, backward, clipping puis AdamW."""
         optimizer.zero_grad(set_to_none=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             out = model(input_features=input_features, labels=labels)

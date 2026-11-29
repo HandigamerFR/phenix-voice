@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ALIGNED_ROOT = ROOT / "corpus" / "mfa_aligned"
 SOURCE_ROOT = ROOT / "corpus" / "mfa_in"
 
+# Bloc « xmin/xmax/text » d'un mot dans un TextGrid (format texte produit par
+# MFA : chaque item du tier est décrit sur trois lignes).
 _WORD_RE = re.compile(
     r'xmin\s*=\s*([0-9.]+)\s*\n\s*xmax\s*=\s*([0-9.]+)\s*\n\s*text\s*=\s*"([^"]*)"',
     re.MULTILINE,
@@ -64,6 +66,7 @@ def parse_textgrid_words(path: Path) -> list[tuple[float, float, str]]:
 
 
 def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
+    """Lit un WAV PCM 16 bits en mono float32 [-1, 1] et renvoie (audio, fréquence)."""
     with wave.open(str(path), "rb") as wf:
         sr = wf.getframerate()
         raw = wf.readframes(wf.getnframes())
@@ -109,6 +112,7 @@ def split_words_into_chunks(
 
 
 def main() -> int:
+    """Parcourt les TextGrid, recoupe/découpe l'audio et écrit le manifeste JSONL."""
     ap = argparse.ArgumentParser(description="TextGrid MFA -> manifeste LoRA JSONL")
     ap.add_argument("--speaker", default="camille")
     ap.add_argument("--max-seconds", type=float, default=9.5,

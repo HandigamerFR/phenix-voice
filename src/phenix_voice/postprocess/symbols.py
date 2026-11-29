@@ -142,6 +142,8 @@ def _email_context(prev_core: str | None, next_core: str | None) -> bool:
 
 @dataclass
 class _Substitution:
+    """Résultat d'une passe de substitution de symboles, avec variante « mot conservé » en cas d'ambiguïté."""
+
     text: str
     variant_text: str | None = None  # variante gardant le mot dicté (si ambiguïté)
     form: str = ""  # forme dictée (titre de la popup)
@@ -217,10 +219,11 @@ def _substitute(
         return _Substitution(text)
 
     def _build(skip: int = -1) -> str:
+        """Reconstruit la chaîne avec les symboles substitués (ou en sautant l'indice `skip` pour la variante)."""
         out: list[str] = []
         pos = 0
         for idx, (mi, size, (replacement, _is_amb)) in enumerate(matches):
-            first_core, first_off = token_cores[mi]
+            _, first_off = token_cores[mi]
             last_core, last_off = token_cores[mi + size - 1]
             span_start = tokens[mi].start() + first_off
             span_end = tokens[mi + size - 1].start() + last_off + len(last_core)
@@ -316,6 +319,7 @@ def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
         return None
 
     def _norm(token: str) -> str:
+        """Clé normalisée principale d'un jeton pour l'alignement préfixe/suffixe."""
         keys = command_keys(token)
         return keys[0] if keys else token
 
@@ -361,6 +365,7 @@ class SpokenFormStore:
     """
 
     def __init__(self, path: str | Path = "user_data/spoken_forms.json") -> None:
+        """Charge le dictionnaire personnel de formes orales depuis `path`."""
         self.path = Path(path)
         self.forms: dict[str, str] = {}
         self._index: dict[str, tuple[str, bool]] = {}
@@ -369,11 +374,13 @@ class SpokenFormStore:
         self._load()
 
     def _rebuild_index(self) -> None:
+        """Reconstruit l'index tolérant en mémoire et la taille maximale de fenêtre multi-mots."""
         natural_index = _build_index(self.forms)
         self._index = {k: (v, False) for k, v in natural_index.items()}
         self._max_words = max((len(e.split()) for e in self.forms), default=1)
 
     def _load(self) -> None:
+        """Lit les formes orales depuis le fichier JSON s'il existe."""
         if not self.path.exists():
             return
         try:
@@ -388,6 +395,7 @@ class SpokenFormStore:
         self._rebuild_index()
 
     def _save(self) -> None:
+        """Persiste les formes orales naturelles dans `self.path` (JSON UTF-8)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(
             json.dumps({"forms": self.forms}, ensure_ascii=False, indent=2),

@@ -12,6 +12,10 @@ Trois opérations, toutes nécessaires pour accepter T != 3000 trames :
   2. constantes Reshape [-1, 1500, ...] -> [0, -1, ...] (inférence dynamique) ;
   3. découpe dynamique de embed_positions.weight [1500, 1280] -> [T, 1280]
      juste avant l'Add qui combine positions et hidden states.
+
+Entrées : un graphe d'encodeur Whisper ONNX (``onnx.ModelProto``).
+Sorties : le même modèle patché **en place**, vérifié par ``onnx.checker`` puis
+écrit sur disque par ``build_dynamic_encoder_file``.
 """
 
 from __future__ import annotations
@@ -22,8 +26,10 @@ import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
-SEQ_IN = "encoder_sequence_length"
-SEQ_OUT = "encoder_sequence_length_out"
+# Noms des dimensions symboliques ONNX : le graphe accepte alors n'importe
+# quelle longueur de séquence d'entrée au lieu des 3000 trames figées.
+SEQ_IN = "encoder_sequence_length"  # 3e dimension de input_features (T trames)
+SEQ_OUT = "encoder_sequence_length_out"  # 2e dimension de last_hidden_state (T // 2)
 
 
 def _reshape_const_names(model: onnx.ModelProto) -> set[str]:
@@ -38,6 +44,7 @@ def _reshape_const_names(model: onnx.ModelProto) -> set[str]:
 
 
 def _make_dims_dynamic(model: onnx.ModelProto) -> None:
+    """Passe l'entrée [B, 128, 3000] et la sortie [B, 1500, 1280] en formes symboliques."""
     g = model.graph
     del g.value_info[:]
     # Entree : input_features [B, 128, 3000] -> 3e dim symbolique
@@ -60,7 +67,10 @@ def _fix_reshape_constants(model: onnx.ModelProto) -> int:
         if init.name not in reshape_inputs:
             continue
         arr = numpy_helper.to_array(init)
-        # Constantes Reshape 1D : [ -1, 1500, ... ] -> [ 0, -1, ... ]
+        # Constantes Reshape 1D : [ -1, 1500, ... ] -> [ 0, -1, ... ].
+        # 0 = « reprendre la dimension correspondante de l'entrée » (batch),
+        # -1 = « inférer » la longueur réelle T ; 1500 = 3000 trames / 2, car
+        # l'encodeur Whisper divise la séquence par deux.
         if arr.ndim == 1 and len(arr) >= 2 and arr[0] == -1 and arr[1] == 1500:
             new_arr = arr.copy()
             new_arr[0] = 0
@@ -100,7 +110,7 @@ def _slice_positions_dynamically(model: onnx.ModelProto) -> None:
     """Insere Slice(positions, 0, T) avant l'Add (T = longueur reelle)."""
     g = model.graph
     add_node, pos_idx, pos_name = _find_positions_add(model)
-    hidden_idx = 1 - pos_idx
+    hidden_idx = 1 - pos_idx  # l'autre entrée de l'Add = hidden states
     hidden = add_node.input[hidden_idx]
 
     # Constantes de l'operation
@@ -111,6 +121,8 @@ def _slice_positions_dynamically(model: onnx.ModelProto) -> None:
         if not any(i.name == tensor.name for i in g.initializer):
             g.initializer.append(tensor)
 
+    # Chaîne Shape -> Gather -> Slice : on lit la longueur réelle T dans les
+    # hidden states, puis on découpe embed_positions sur [0, T) avant l'Add.
     shape_node = helper.make_node(
         "Shape", inputs=[hidden], outputs=["dyn_pos_hidden_shape"], name="dyn_pos_shape"
     )
@@ -132,6 +144,8 @@ def _slice_positions_dynamically(model: onnx.ModelProto) -> None:
     add_node.input[pos_idx] = "dyn_pos_sliced"
     pos = next(i for i in g.node if i.name == add_node.name)
     insert_at = list(g.node).index(pos)
+    # Insertion des 3 nœuds juste avant l'Add : l'ordre topologique du graphe
+    # est préservé (les constantes ont été ajoutées plus haut).
     for offset, node in enumerate((shape_node, gather_node, slice_node)):
         g.node.insert(insert_at + offset, node)
 
@@ -148,6 +162,7 @@ def build_dynamic_encoder_file(src: Path, dst: Path) -> Path:
     """Charge ``src``, applique le patch, sauvegarde dans ``dst``."""
     model = onnx.load(str(src))
     make_encoder_dynamic(model)
+    # Filet : on refuse d'écrire un graphe invalide (patch raté / version ONNX incompatibles).
     onnx.checker.check_model(model)
     dst.parent.mkdir(parents=True, exist_ok=True)
     onnx.save(model, str(dst))

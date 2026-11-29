@@ -36,10 +36,12 @@ ADL_OK = 0
 
 
 class _ADLSingleSensorData(ctypes.Structure):
+    """Valeur d'un capteur PMLog (supported + value entiers)."""
     _fields_ = [("supported", ctypes.c_int), ("value", ctypes.c_int)]
 
 
 class _ADLPMLogDataOutput(ctypes.Structure):
+    """Réponse brute de ADL2_New_QueryPMLogData_Get (taille + 256 capteurs)."""
     _fields_ = [
         ("size", ctypes.c_int),
         ("sensors", _ADLSingleSensorData * PMLOG_MAX_SENSORS),
@@ -50,12 +52,14 @@ class AdlGpuMonitor:
     """Lecture des capteurs GPU via l'API ADL du pilote AMD (Windows)."""
 
     def __init__(self) -> None:
+        """Ouvre la DLL ADL et repère l'adapter à capteurs (silencieux si pilote absent)."""
         self._dll = None
         self._ctx: ctypes.c_void_p | None = None
         self._adapter = 0
         self._open()
 
     def _open(self) -> None:
+        """Charge atiadlxx.dll, crée le contexte ADL et repère le 1er adapter capteur."""
         try:
             dll = ctypes.WinDLL("atiadlxx.dll")
         except OSError:
@@ -68,6 +72,7 @@ class AdlGpuMonitor:
 
         @malloc_cb
         def _adl_malloc(size: int) -> int:
+            """Allocateur fourni à ADL (malloc C classique, 0 en cas d'échec)."""
             return msvcrt.malloc(size) or 0
 
         dll.ADL2_Main_Control_Create.argtypes = [
@@ -102,6 +107,7 @@ class AdlGpuMonitor:
 
     @property
     def available(self) -> bool:
+        """Vrai si le contexte ADL a pu être créé (capteurs utilisables)."""
         return self._ctx is not None
 
     def read(self) -> dict[str, float] | None:
@@ -123,6 +129,8 @@ class AdlGpuMonitor:
         temps = [d.value for d in (edge, hot) if d is not None]
         res: dict[str, float] = {}
         if temps:
+            # temp_c = pire des deux capteurs (edge ou hotspot) : c'est elle qui
+            # déclenche la pause.
             res["temp_c"] = float(max(temps))
         if edge is not None:
             res["edge_c"] = float(edge.value)
@@ -141,6 +149,7 @@ class CpuMonitor:
     """Temperature CPU via les compteurs Windows ; ignore si absent."""
 
     def __init__(self) -> None:
+        """Découvre le compteur WMI de température (FR/EN) ; ignore si absent."""
         self._counter: str | None = None
         try:
             import subprocess
@@ -169,6 +178,7 @@ class CpuMonitor:
 
     @property
     def available(self) -> bool:
+        """Vrai si un compteur de température a été trouvé au démarrage."""
         return bool(self._counter)
 
     def read(self) -> float | None:
@@ -204,6 +214,10 @@ class ThermalGuard:
         interval: float = 15.0,
         log=None,
     ) -> None:
+        """Seuils hauts (pause) et bas (reprise), intervalle d'échantillonnage, journal.
+
+        Un capteur absent désactive simplement sa surveillance (jamais de blocage).
+        """
         self.max_gpu = max_gpu
         self.resume_gpu = resume_gpu
         self.max_cpu = max_cpu
@@ -220,6 +234,7 @@ class ThermalGuard:
             self._log("[thermique] capteur CPU indisponible - surveillance CPU inactive")
 
     def _gpu_hot(self, gpu: dict[str, float] | None) -> str | None:
+        """Motif de pause si la température GPU atteint le seuil haut (None sinon)."""
         if gpu and "temp_c" in gpu:
             t = gpu["temp_c"]
             if t >= self.max_gpu:
@@ -227,6 +242,7 @@ class ThermalGuard:
         return None
 
     def _cpu_hot(self, t: float | None) -> str | None:
+        """Motif de pause si la température CPU atteint le seuil haut (None sinon)."""
         if t is not None and t >= self.max_cpu:
             return f"CPU {t:.0f} C >= {self.max_cpu:.0f} C"
         return None
@@ -265,11 +281,14 @@ class ThermalGuard:
         return duree
 
     def _gpu_hot_residuel(self, gpu: dict[str, float] | None) -> str | None:
+        """Toujours chaud tant que le GPU reste au-dessus du seuil de reprise (None sinon)."""
+        # Seuil de REPRISE (bas) : hystérésis pour ne pas repartir dès la marge.
         if gpu and "temp_c" in gpu and gpu["temp_c"] >= self.resume_gpu:
             return f"GPU {gpu['temp_c']:.0f} C > {self.resume_gpu:.0f} C"
         return None
 
     def _cpu_hot_residuel(self, t: float | None) -> str | None:
+        """Toujours chaud tant que le CPU reste au-dessus du seuil de reprise (None sinon)."""
         if t is not None and t >= self.resume_cpu:
             return f"CPU {t:.0f} C > {self.resume_cpu:.0f} C"
         return None

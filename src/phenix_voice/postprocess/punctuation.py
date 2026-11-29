@@ -259,10 +259,12 @@ for _word, _value in (
 # enregistrés sur disque.
 
 def _index_set(entries: Iterable[str]) -> set[str]:
+    """Dérive en mémoire l'ensemble de toutes les variantes normalisées d'une table de commandes."""
     return {variant for entry in entries for variant in command_keys(entry)}
 
 
 def _index_map(table: Mapping[str, _T]) -> dict[str, _T]:
+    """Dérive en mémoire le dictionnaire `variante_normalisée -> valeur` d'une table de commandes."""
     index: dict[str, _T] = {}
     for entry, value in table.items():
         for variant in command_keys(entry):
@@ -461,20 +463,6 @@ def _nato_fuzzy(token: str) -> str | None:
     return None
 
 
-def _edit_distance_at_most_two(a: str, b: str) -> bool:
-    """Vrai si `a` et `b` diffèrent d'au plus deux insertions/suppressions/substitutions."""
-    if abs(len(a) - len(b)) > 2:
-        return False
-    # Distance de Levenshtein (coûts unitaires) — mots-clés très courts.
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, start=1):
-        cur = [i] + [0] * len(b)
-        for j, cb in enumerate(b, start=1):
-            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
-        prev = cur
-    return prev[-1] <= 2
-
-
 def _nato_space_fuzzy(token: str) -> bool:
     """Tolérance sur le jeton « espace » **uniquement** (mode épellation).
 
@@ -544,6 +532,7 @@ def _apply_accent(out: list[str], spec: tuple[dict[str, str], str]) -> None:
 
 
 def _ends_with_explicit_spoken_punctuation(norm_text: str) -> bool:
+    """Vrai si l'énoncé normalisé se termine par une commande de ponctuation explicitement dictée."""
     n = norm_text.strip()
     if not n:
         return False
@@ -744,10 +733,12 @@ class SpellingCasingState:
     """
 
     def __init__(self) -> None:
+        """Initialise l'état de casse sans modificateur ponctuel ni persistant."""
         self._next: str | None = None
         self._all: str | None = None
 
     def apply_command(self, action: str) -> None:
+        """Active ou réinitialise le modificateur de casse selon l'action reconnue."""
         if action == CASING_UPPER_NEXT:
             self._next = "upper"
         elif action == CASING_LOWER_NEXT:
@@ -771,6 +762,7 @@ class SpellingCasingState:
         return out
 
     def reset(self) -> None:
+        """Réinitialise tous les modificateurs de casse (ponctuel et persistant)."""
         self._next = None
         self._all = None
 
@@ -784,6 +776,7 @@ class HybridPunctuationProcessor:
         enable_strict_dictionary: bool = False,
         spoken_forms_path: str | Path | None = None,
     ) -> None:
+        """Initialise le moteur de règles phonétiques, le dictionnaire de formes orales et le contexte inter-souffles."""
         self.rule_engine = rule_engine or PhoneticRuleEngine()
         self.enable_strict_dictionary = enable_strict_dictionary
         # Dictionnaire personnel de formes orales (« si tu entends A, écris B »)
@@ -797,6 +790,7 @@ class HybridPunctuationProcessor:
         self._last_produced: str = ""
 
     def reset_context(self) -> None:
+        """Efface la mémoire du dernier souffle produit (ex. après changement de fenêtre ou effacement)."""
         self._last_produced = ""
 
     # ------------------------------------------------------------------
@@ -937,9 +931,11 @@ class HybridPunctuationProcessor:
             norm = collapsed
 
         def _hit(index: set[str]) -> bool:
+            """Vrai si l'une des clés tolérées de l'énoncé figure dans `index`."""
             return any(v in index for v in ckey)
 
         def _lookup(index: Mapping[str, _T]) -> _T | None:
+            """Retourne la valeur associée à la première clé tolérée présente dans `index`."""
             for v in ckey:
                 if v in index:
                     return index[v]

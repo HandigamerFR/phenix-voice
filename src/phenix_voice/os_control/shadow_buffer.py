@@ -30,7 +30,6 @@ from phenix_voice.os_control.injector import (
 from phenix_voice.postprocess.coherence import NO_SPACE_BEFORE
 
 VK_LEFT = 0x25
-VK_RIGHT = 0x27
 VK_SHIFT = 0x10
 KEYEVENTF_KEYUP = 0x0002
 
@@ -54,11 +53,13 @@ class ShadowBuffer:
         max_segments: int = 25,
         action_logger: Callable[..., Any] | None = None,
     ) -> None:
+        """Initialise la file tournante des `max_segments` derniers souffles injectés."""
         self._segments: deque[ShadowSegment] = deque(maxlen=max_segments)
         self._active_selection_len: int = 0
         self._action_logger = action_logger
 
     def _log_action(self, action: str, **details) -> None:
+        """Journalise une opération d'injection sans jamais lever d'exception."""
         if self._action_logger:
             try:
                 self._action_logger(action, **details)
@@ -67,6 +68,7 @@ class ShadowBuffer:
 
     @property
     def last_segment(self) -> ShadowSegment | None:
+        """Dernier souffle injecté encore présent dans le tampon, ou `None`."""
         return self._segments[-1] if self._segments else None
 
     def clear_context(self) -> None:
@@ -240,6 +242,7 @@ class ShadowBuffer:
 
     @staticmethod
     def _send_events_batched(events: list[INPUT], batch_size: int = 64) -> dict:
+        """Envoie les événements `SendInput` par lots de 64 pour éviter toute saturation de la file Win32."""
         requested = len(events)
         inserted_total = 0
         batches: list[list[int]] = []
@@ -258,6 +261,7 @@ class ShadowBuffer:
 
     @staticmethod
     def _text_send_stats(text: str) -> dict:
+        """Construit les métriques de diagnostic sur le texte injecté (longueur, dernier point de code UTF-16)."""
         stats: dict = {"char_count": len(text), "newline_count": text.count("\n")}
         if not text:
             return stats
@@ -272,6 +276,7 @@ class ShadowBuffer:
 
     @classmethod
     def _send_text(cls, text: str) -> tuple[int, dict]:
+        """Injecte `text` via le chemin adapté à la fenêtre cible (`messages` pour Notepad Win11, sinon `SendInput`)."""
         # Nombre de retours arrière nécessaires pour annuler l'injection :
         # chaque caractère non-\\r vaut 1 (le '\\n' est envoyé comme une seule Entrée).
         bs_count = sum(1 for ch in text if ch != "\r")
@@ -325,6 +330,7 @@ class ShadowBuffer:
 
     @classmethod
     def _send_backspaces(cls, count: int) -> dict:
+        """Envoie `count` retours arrière (`VK_BACK`) par le même chemin que `_send_text`."""
         if count <= 0:
             return {
                 "events_requested": 0,

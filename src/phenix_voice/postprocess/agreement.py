@@ -31,7 +31,7 @@ _LEXICON_PATH = (
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=1)  # lecture disque faite une seule fois puis mise en cache
 def load_agreement_lexicon() -> dict[str, list[str]]:
     """forme (minuscules) → variantes d'accord réelles, classées par fréquence."""
     variants: dict[str, list[str]] = {}
@@ -42,6 +42,8 @@ def load_agreement_lexicon() -> dict[str, list[str]]:
             forms = line.rstrip("\n").split("\t")
             if len(forms) < 2:
                 continue
+            # Chaque ligne est une famille complète : pour une forme donnée,
+            # ses variantes sont toutes les AUTRES formes de la ligne.
             for i, form in enumerate(forms):
                 others = forms[:i] + forms[i + 1 :]
                 bucket = variants.setdefault(form, [])
@@ -70,12 +72,16 @@ def agreement_variants(text: str, max_variants: int = 9) -> list[str]:
         return []
 
     out: list[str] = []
+    # casefold : deux propositions ne différant que par la casse sont évitées.
     seen: set[str] = {text.casefold()}
+    # Depuis la FIN : l'accord se joue souvent en fin de phrase (cf. docstring).
     for match in reversed(list(_WORD_RE.finditer(text))):
         token = match.group(0)
         # « d'accord » → recherche sur « accord », préfixe « d' » préservé.
         cut = max(token.rfind("'"), token.rfind("’"))
         prefix, core = (token[: cut + 1], token[cut + 1 :]) if cut >= 0 else ("", token)
+        # Seules les formes RÉELLES du lexique, hors texte d'origine et hors
+        # propositions déjà émises.
         candidates = [
             v
             for v in lexicon.get(core.lower(), ())
@@ -104,6 +110,7 @@ def merge_agreement_alternatives(
     """
     merged: list[str] = []
     seen: set[str] = set()
+    # Chaîne ordonnée : variantes d'accord d'abord, puis alternatives STT.
     chain = agreement_variants(text, max_variants=max_total) + list(alternatives)
     for alt in chain:
         key = (alt or "").strip().casefold()

@@ -23,6 +23,7 @@ class MicrophoneCapture:
         device: int | str | None = None,
         sample_rate: int = 16000,
     ) -> None:
+        """Initialise la file bornée (256 blocs ≈ 8,2 s) et le segmenteur VAD."""
         self.on_segment_ready = on_segment_ready
         self.segmenter = segmenter or BreathSegmenter()
         self.device = device
@@ -33,10 +34,6 @@ class MicrophoneCapture:
         self._worker_thread: threading.Thread | None = None
         self._running = False
         self._paused = False
-
-    @property
-    def is_paused(self) -> bool:
-        return self._paused
 
     def set_paused(self, paused: bool) -> None:
         """Coupe ou reprend l'analyse vocale instantanément."""
@@ -51,6 +48,7 @@ class MicrophoneCapture:
         time_info: object,
         status: sd.CallbackFlags,
     ) -> None:
+        """Callback PortAudio (thread temps réel) : copie le bloc mono dans la file sans bloquer."""
         if self._paused or not self._running:
             return
         try:
@@ -59,6 +57,7 @@ class MicrophoneCapture:
             pass
 
     def _worker_loop(self) -> None:
+        """Thread consommateur : passe chaque bloc 32 ms au VAD et émet les souffles complets."""
         while self._running:
             chunk = self._chunk_queue.get()
             if chunk is None:
@@ -70,6 +69,7 @@ class MicrophoneCapture:
                 self.on_segment_ready(segment)
 
     def start(self) -> None:
+        """Démarre le thread consommateur VAD et ouvre le flux PortAudio."""
         if self._running:
             return
         self._running = True
@@ -88,6 +88,7 @@ class MicrophoneCapture:
         self._stream.start()
 
     def stop(self) -> None:
+        """Arrête proprement le flux PortAudio, vide la file et réinitialise le VAD."""
         if not self._running:
             return
         self._running = False

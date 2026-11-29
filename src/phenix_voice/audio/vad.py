@@ -31,6 +31,7 @@ class SileroVAD:
     """Wrapper ONNX ultra-rapide (< 0,2 ms/trame) pour Silero VAD v5 à 16 kHz."""
 
     def __init__(self, model_path: str | Path = "models/silero_vad.onnx") -> None:
+        """Charge la session ONNX mono-thread CPU de Silero VAD v5."""
         resolved = ensure_silero_vad_model(model_path)
         so = ort.SessionOptions()
         so.log_severity_level = 3
@@ -89,6 +90,7 @@ class BreathSegmenter:
         max_segment_s: float = 10.5,
         on_speech_state_change: Callable[[bool], None] | None = None,
     ) -> None:
+        """Configure les seuils d'hystérésis (`speech_threshold`/`silence_threshold`) et les durées converties en blocs de 32 ms."""
         self.vad = vad or SileroVAD()
         self.speech_threshold = speech_threshold
         self.silence_threshold = silence_threshold
@@ -107,11 +109,8 @@ class BreathSegmenter:
         self._speech_chunks_count = 0
         self._silence_chunks_count = 0
 
-    @property
-    def is_speaking(self) -> bool:
-        return self._is_speaking
-
     def reset(self) -> None:
+        """Vide les tampons de souffle en cours et réinitialise l'état récurrent du VAD."""
         self.vad.reset_states()
         self._pre_roll.clear()
         self._active_chunks.clear()

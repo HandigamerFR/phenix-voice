@@ -48,10 +48,15 @@ def _strip_agreement_suffix(word: str) -> tuple[str, str]:
 
 
 def _is_accented(suffix: str) -> bool:
+    """Vrai si le suffixe retiré porte un accent (statut accentué de la clé)."""
     return any(ch in suffix for ch in "éèêëàâîïôûùüç")
 
 
 def build_lexicon(tsv_path: Path) -> list[str]:
+    """Construit les lignes de familles d'accord à partir du TSV Lexique383.
+
+    Retourne les lignes (une famille par ligne) déjà triées, prêtes à écrire.
+    """
     with open(tsv_path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh, delimiter="\t")
         groups: dict[tuple[str, str, bool], dict[str, float]] = defaultdict(dict)
@@ -62,7 +67,9 @@ def build_lexicon(tsv_path: Path) -> list[str]:
                 continue  # formes apostrophées/tractées : hors accords simples
             freq = float(row.get("freqlivres") or 0) + float(row.get("freqfilms2") or 0)
             stem, suffix = _strip_agreement_suffix(form)
+            # Clé de famille : (lemme, tronc d'accord, suffixe accentué ou non).
             key = (lemma, stem, _is_accented(suffix))
+            # Une même forme peut revenir plusieurs fois : fréquence maximale.
             if freq > groups[key].get(form, 0.0):
                 groups[key][form] = freq
 
@@ -77,6 +84,7 @@ def build_lexicon(tsv_path: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    """Point d'entrée CLI : argv[1] = Lexique383.tsv, argv[2] = sortie (optionnel)."""
     if len(argv) < 2:
         print(__doc__)
         return 2

@@ -1,6 +1,14 @@
 """Reconnaissance d'empreintes acoustiques directes (Log-Mel + Dynamic Time Warping)
 pour protéger les commandes vitales (« Écoute », « Au repos », « Corriger ça », « Oups »)
 contre toute dérive du moteur de transcription textuelle.
+
+Place dans le pipeline : **étage 1** — court-circuit : si un segment correspond
+fortement à une empreinte enregistrée, la commande est arbitrée ici même si le
+moteur STT (étage 2) a dérivé ou n'a rien compris.
+
+Entrées : segment audio mono 16 kHz float32 court (≤ 2,5 s).
+Sorties : `(texte_attendu, distance_dtw)` si l'empreinte est sous le seuil,
+sinon `None` — le flux part alors vers le moteur STT.
 """
 
 from __future__ import annotations
@@ -19,15 +27,19 @@ def _extract_compact_mel_embedding(audio_pcm: np.ndarray) -> np.ndarray:
     audio = np.asarray(audio_pcm, dtype=np.float32).reshape(-1)
     peak = float(np.max(np.abs(audio))) if len(audio) > 0 else 0.0
     if peak > 1e-4:
+        # AGC : même cible de gain que le STT (0,85 pleine échelle) pour comparer
+        # des enregistrements faits à des volumes différents.
         audio = audio * (0.85 / peak)
 
     # Découper aux bornes d'énergie vocale pour aligner le début et la fin du mot
-    frame_len = 400
-    hop = 160
+    frame_len = 400  # trames de 25 ms (n_fft 400 à 16 kHz)
+    hop = 160  # pas de 10 ms
     if len(audio) < frame_len:
         audio = np.pad(audio, (0, frame_len - len(audio)))
 
+    # Au moins 10 trames (100 ms) : en dessous, le DTW n'a pas assez de matière.
     n_frames = max(10, int(np.ceil(len(audio) / hop)))
+    # 80 bandes Mel suffisent ici (le STT en utilise 128) : calcul plus léger.
     mel = compute_log_mel_spectrogram(audio, n_mels=80, target_frames=n_frames)[0]  # (80, T)
 
     # Sous-échantillonnage temporel par facteur 2 (pas de 20 ms) pour un DTW ultra-rapide (< 1 ms)
@@ -43,20 +55,27 @@ def dtw_cosine_distance(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
     n, m = len(seq_a), len(seq_b)
     if n == 0 or m == 0:
         return 2.0
-    # Ratio de durée trop différent -> rejet rapide
+    # Ratio de durée trop différent -> rejet rapide (2,2 : seuil empirique au-delà
+    # duquel les deux segments ne peuvent plus être le même mot).
     if max(n, m) / max(1, min(n, m)) > 2.2:
         return 2.0
 
     # Matrice de coût cosinus : 1 - (A @ B.T)
     cost = 1.0 - np.clip(seq_a @ seq_b.T, -1.0, 1.0)
+    # DP amorcé en (0, 0) avec +inf ailleurs : le bord de matrice interdit tout
+    # chemin qui ne partirait pas du point de départ.
     dtw = np.full((n + 1, m + 1), np.inf, dtype=np.float32)
     dtw[0, 0] = 0.0
 
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             c = cost[i - 1, j - 1]
+            # Récurrence DTW : coût de la case + meilleur des 3 voisins
+            # (diagonal, au-dessus, à gauche) — complexité O(N × M).
             dtw[i, j] = c + min(dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1])
 
+    # Normalisation par la longueur théorique du chemin (n + m) : des segments
+    # de durées différentes restent comparables sur la même échelle [0, 2].
     return float(dtw[n, m] / (n + m))
 
 
@@ -93,6 +112,12 @@ class AcousticCommandProtector:
         manifest_path: str | Path = "user_data/calibration/manifest.json",
         distance_threshold: float = 0.11,
     ) -> None:
+        """Prépare le protecteur et charge les empreintes déjà enregistrées.
+
+        :param manifest_path: manifeste du studio d'étalonnage (échantillons + textes attendus).
+        :param distance_threshold: distance DTW maximale acceptée (défaut 0,11) —
+            plus la valeur est basse, plus la comparaison est stricte.
+        """
         self.manifest_path = Path(manifest_path)
         self.distance_threshold = distance_threshold
         self.templates: dict[str, tuple[str, np.ndarray]] = {}
@@ -134,8 +159,12 @@ class AcousticCommandProtector:
                 vad.process_chunk(pcm[i : i + CHUNK_SAMPLES])
                 for i in range(0, len(pcm), CHUNK_SAMPLES)
             ]
+            # 0,35 : seuil Silero de « parole détectée » (plus permissif que le
+            # 0,5 par défaut) pour ne pas rater un début de commande.
             active = [i for i, p in enumerate(probs) if p >= 0.35]
             if active:
+                # Marge de contexte : 4 chunks (128 ms) avant et 6 (192 ms)
+                # après la parole, pour stabiliser l'alignement DTW.
                 s = max(0, (active[0] - 4) * CHUNK_SAMPLES)
                 e = min(len(pcm), (active[-1] + 6) * CHUNK_SAMPLES)
                 pcm = pcm[s:e]
@@ -150,6 +179,8 @@ class AcousticCommandProtector:
         if not self.templates:
             return None
         dur_s = len(audio_pcm) / sr
+        # Bornes de durée : une commande vitale dite normalement tient dans
+        # [0,25 s ; 1,85 s] — au-delà, on laisse le STT décider.
         if dur_s < 0.25 or dur_s > 1.85:
             return None
 
@@ -168,6 +199,7 @@ class AcousticCommandProtector:
         if not self.nato_templates:
             return None
         dur_s = len(audio_pcm) / sr
+        # Fenêtre élargie (jusqu'à 2,5 s) : les lettres OTAN sont dites lentement.
         if dur_s < 0.2 or dur_s > 2.5:
             return None
 

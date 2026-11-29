@@ -28,6 +28,7 @@ OUT_ROOT = ROOT / "corpus" / "mfa_in"
 
 
 def link_or_copy(src: Path, dst: Path, copy: bool) -> str:
+    """Place `dst` en lien dur vers `src` (ou en copie) et renvoie le mode employé."""
     if dst.exists():
         dst.unlink()
     if copy:
@@ -42,6 +43,7 @@ def link_or_copy(src: Path, dst: Path, copy: bool) -> str:
 
 
 def main() -> int:
+    """Génère corpus/mfa_in/<locuteur>/ (wav+txt) puis vérifie la cohérence wav/txt."""
     ap = argparse.ArgumentParser(description="Corpus MFA depuis le manifeste Studio")
     ap.add_argument("--speaker", default="camille", help="nom du locuteur (sous-dossier)")
     ap.add_argument("--include-review", action="store_true",

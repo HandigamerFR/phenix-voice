@@ -220,6 +220,7 @@ def rename_outputs(out_dir: Path) -> None:
     """
     import onnx
 
+    # Noms optimum -> noms canoniques de l'app (suffixe _fp16).
     mapping = {
         "encoder_model.onnx": "encoder_model_fp16.onnx",
         "decoder_model.onnx": "decoder_model_fp16.onnx",
@@ -243,6 +244,7 @@ def rename_outputs(out_dir: Path) -> None:
 
 
 def main() -> int:
+    """Pipeline complet : fusion -> export -> renommage -> patch dynamique -> fiche JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", type=Path, default=Path("adapters/lora_full"))
     parser.add_argument("--out", type=Path, default=Path("models/finetuned"))
@@ -257,6 +259,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.fp16_only:
+        # Reprise après un export déjà fait : conversion + rename + patch seulement.
         convert_models_fp16(args.out)
     else:
         if not args.skip_merge:

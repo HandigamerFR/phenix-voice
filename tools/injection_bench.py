@@ -76,6 +76,7 @@ VK_C = 0x43
 VK_DELETE = 0x2E
 VK_MENU = 0x12  # Alt, trick pour obtenir le droit au premier plan
 
+# Résultats globaux du banc : (conforme ?, libellé, texte attendu, texte reçu).
 results: list[tuple[bool, str, str, str]] = []
 
 
@@ -109,12 +110,14 @@ def set_foreground(hwnd: int, timeout: float = 4.0) -> bool:
 
 
 def send_combo(mod_vk: int, main_vk: int) -> None:
+    """Envoie une combinaison clavier (modificateur + touche) via SendInput."""
     mod_down, mod_up = _make_vk_events(mod_vk)
     main_down, main_up = _make_vk_events(main_vk)
     _send_inputs([mod_down, main_down, main_up, mod_up])
 
 
 def record(ok: bool, label: str, expected: str, actual: str) -> None:
+    """Note un essai dans les résultats globaux et affiche OK/FAIL."""
     results.append((ok, label, expected, actual))
     tag = "OK  " if ok else "FAIL"
     if ok:
@@ -207,6 +210,7 @@ def apply_ops(
 
 # ---------------------------------------------------------------- cible 1 : Tk
 def run_tk(reps: int) -> None:
+    """Séries sur un widget Text tkinter (lecture directe du widget, sans presse-papier)."""
     root = tk.Tk()
     root.title("PHENIX_TK_TEST")
     widget = tk.Text(root, width=110, height=5, wrap="none", font=("Consolas", 11))
@@ -271,6 +275,7 @@ def find_edit_child(parent: int) -> int:
 
 
 def read_np(child: int) -> str:
+    """Lit le texte du contrôle d'édition via WM_GETTEXT."""
     length = int(user32.SendMessageW(child, WM_GETTEXTLENGTH, 0, 0) or 0)
     buf = ctypes.create_unicode_buffer(max(length, 1) + 4096)
     user32.SendMessageW(child, WM_GETTEXT, len(buf), ctypes.byref(buf))
@@ -278,6 +283,7 @@ def read_np(child: int) -> str:
 
 
 def clear_np(child: int) -> None:
+    """Vide le contrôle d'édition via WM_SETTEXT."""
     empty = ctypes.cast(ctypes.c_wchar_p(""), ctypes.c_void_p)
     user32.SendMessageW(child, WM_SETTEXT, 0, empty)
 
@@ -298,6 +304,7 @@ def clipboard_empty() -> bool:
 
 
 def get_clipboard_text() -> str | None:
+    """Lit le texte Unicode du presse-papier ; None si le presse-papier est verrouillé."""
     CF_UNICODETEXT = 13
     for _ in range(20):
         if user32.OpenClipboard(None):
@@ -321,6 +328,7 @@ def get_clipboard_text() -> str | None:
 
 
 def find_notepad() -> int:
+    """Fenêtre Bloc-notes existante, sinon la fenêtre active (repli)."""
     hwnd = user32.FindWindowW("Notepad", None)
     if hwnd:
         return int(hwnd)
@@ -328,6 +336,7 @@ def find_notepad() -> int:
 
 
 def run_notepad(reps: int) -> None:
+    """Séries sur le Bloc-notes : vidage clavier, injection, relecture par presse-papier."""
     proc = subprocess.Popen(["notepad.exe"])
     time.sleep(1.8)
     hwnd = find_notepad()
@@ -388,6 +397,7 @@ def find_all_by_title_substring(sub: str) -> list[int]:
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     def enum_proc(hwnd, _lparam):  # noqa: ANN001
+        """Callback EnumWindows : filtre visibilité + titre (True = continuer)."""
         if not user32.IsWindowVisible(hwnd):
             return True
         buf = ctypes.create_unicode_buffer(512)
@@ -407,6 +417,7 @@ def find_by_title_substring(sub: str) -> int:
 
 
 def get_title(hwnd: int) -> str:
+    """Titre de la fenêtre (WindowText), chaîne vide si absent."""
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     return buf.value or ""
@@ -420,6 +431,7 @@ def find_all_windows(
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     def enum_proc(hwnd, _lparam):  # noqa: ANN001
+        """Callback EnumWindows : filtre visibilité + classe + titre (True = continuer)."""
         if not user32.IsWindowVisible(hwnd):
             return True
         if class_name:
@@ -448,6 +460,7 @@ def _close_window(hwnd: int, timeout: float = 2.5) -> bool:
 
 
 def _kill_pids_of(hwnds: list[int]) -> None:
+    """Termine brutalement (taskkill /F) les processus propriétaire des fenêtres données."""
     pids: set[int] = set()
     for h in hwnds:
         pid = ctypes.c_uint(0)
@@ -671,6 +684,7 @@ FIX_SEQS = ("remplacement_reel", "remplacement_ete")
 
 
 def np_session():
+    """Ouvre un Bloc-notes témoin ; renvoie (proc, hwnd, hwnd_éditeur) ou (None, 0, 0)."""
     proc = subprocess.Popen(["notepad.exe"])
     time.sleep(2.0)
     hwnd = find_notepad()
@@ -690,6 +704,7 @@ def np_session():
 
 
 def clear_doc(hwnd: int) -> bool:
+    """Vide le document de la cible (Ctrl+A puis Suppr) ; False si le focus est perdu."""
     if not set_foreground(hwnd):
         return False
     send_combo(VK_CONTROL, VK_A)
@@ -700,6 +715,7 @@ def clear_doc(hwnd: int) -> bool:
 
 
 def copy_doc(hwnd: int) -> str | None:
+    """Copie le document via le presse-papier ; None si la copie échoue."""
     if not set_foreground(hwnd):
         print("copy_doc : premier plan non obtenu")
         return None
@@ -719,6 +735,7 @@ def copy_doc(hwnd: int) -> str | None:
 
 
 def run_fix(reps: int) -> None:
+    """Banc « fix » : variantes de cadence d'envoi mesurées sur le Bloc-notes."""
     proc, hwnd, _child = np_session()
     if not hwnd:
         print("ABORT-FIX : Bloc-notes introuvable")
@@ -755,6 +772,7 @@ CF_UNICODETEXT = 13
 
 
 class GUITHREADINFO(ctypes.Structure):
+    """Structure Win32 GUITHREADINFO : fenêtre active/focalisée d'un thread GUI."""
     _fields_ = [
         ("cbSize", ctypes.c_uint),
         ("flags", ctypes.c_uint),
@@ -800,6 +818,7 @@ def send_wmchar(text: str, target: int) -> None:
 
 
 def set_clipboard_text(text: str) -> bool:
+    """Écrit du texte Unicode dans le presse-papier ; False s'il est occupé."""
     for _ in range(20):
         if user32.OpenClipboard(None):
             break
@@ -876,6 +895,7 @@ PATH_VARIANTS: list[tuple[str, str]] = [
 
 
 def run_fix2(reps: int) -> None:
+    """Banc « fix2 » : variantes de chemin d'envoi (batch / wmchar / paste / wmkey)."""
     proc, hwnd, _child = np_session()
     if not hwnd:
         print("ABORT-FIX2 : Bloc-notes introuvable")
@@ -914,6 +934,7 @@ ES_AUTOVSCROLL = 0x0040
 
 
 class MSGSTRUCT(ctypes.Structure):
+    """Structure MSG (côté utilisateur) pour PeekMessageW : hwnd, message, wParam…."""
     _fields_ = [
         ("hwnd", ctypes.c_void_p),
         ("message", ctypes.c_uint),
@@ -965,6 +986,7 @@ def pump(ms: float) -> None:
 
 
 def run_edit(reps: int) -> None:
+    """Séries sur un contrôle EDIT Win32 natif créé pour le banc (WM_SETTEXT / WM_GETTEXT)."""
     style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL
     hinst = kernel32.GetModuleHandleW(None)
     hwnd = user32.CreateWindowExW(
@@ -998,6 +1020,7 @@ def run_edit(reps: int) -> None:
 
 
 def main() -> None:
+    """Point d'entrée : balayage des apps de test, séries selon le mode, bilan global."""
     original_fg = int(user32.GetForegroundWindow() or 0)
     mode = sys.argv[1] if len(sys.argv) > 1 else "both"
     reps = int(sys.argv[2]) if len(sys.argv) > 2 else 4

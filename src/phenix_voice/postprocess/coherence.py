@@ -52,9 +52,12 @@ def strip_auto_punctuation(text: str) -> str:
     protected: list[str] = []
 
     def _protect(match: re.Match[str]) -> str:
+        """Met un séparateur numérique en réserve derrière un marqueur \x01…\x02."""
         protected.append(match.group(0))
         return f"\x01{len(protected) - 1}\x02"
 
+    # 1) séparateurs numériques réservés, 2) ponctuation retirée,
+    # 3) réserve réinjectée (les marqueurs ne sont pas dans la table).
     out = _NUMERIC_SEP_RE.sub(_protect, text)
     out = out.translate(_AUTO_PUNCT_TABLE)
     if protected:

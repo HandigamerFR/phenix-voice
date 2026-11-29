@@ -129,6 +129,7 @@ class PhenixVoiceController:
         start_muted: bool = False,
         strict_dictionary: bool = False,
     ) -> None:
+        """Initialise l'état des modes (écoute/veille/muet, correction, épellation), les journaux, le HUD et les threads."""
         self.model_repo = model_repo
         self.initial_prompt = initial_prompt
         self.is_sleeping = start_sleeping
@@ -207,6 +208,7 @@ class PhenixVoiceController:
         )
 
     def start(self) -> None:
+        """Affiche le HUD, crée le snapshot de démarrage et lance le thread de transcription STT."""
         self.hud.show()
         self.hud.set_state(MicState.LOADING)
         self.injection_logger.log_action(
@@ -226,11 +228,13 @@ class PhenixVoiceController:
         self._stt_thread.start()
 
     def _on_cursor_moved(self, source: str = "unknown", **details) -> None:
+        """Réinitialise le contexte inter-souffles et la sélection active après un clic ou déplacement curseur."""
         self.processor.reset_context()
         self.shadow_buffer.clear_context()
         self.injection_logger.log_action("cursor_context_cleared", source=source, **details)
 
     def _on_edit_field_clicked(self, field: str, cursor: int) -> None:
+        """Journalise le champ cliqué dans les fenêtres de correction/épellation et la position du curseur."""
         # Clic diagnostique (15/11) : journalise le widget visé (champ
         # épellation/correction, ou la fenêtre elle-même = clic raté sur un
         # label) + la position de curseur, pour confirmer à distance si la
@@ -240,6 +244,7 @@ class PhenixVoiceController:
         )
 
     def _on_speech_state_change(self, speaking: bool) -> None:
+        """Met à jour l'indicateur visuel du HUD (`SPEAKING` / `LISTENING`) selon l'état du VAD."""
         if self.engine is None or not self._running or self.is_muted or self.is_sleeping:
             return
         if speaking:
@@ -248,6 +253,7 @@ class PhenixVoiceController:
             self.hud.set_state(MicState.LISTENING)
 
     def _on_segment_ready(self, segment: np.ndarray) -> None:
+        """Enfile un segment de souffle complet dans `_segment_queue` pour le thread STT."""
         if not self._running or self.engine is None or self.is_muted:
             return
         try:
@@ -256,6 +262,7 @@ class PhenixVoiceController:
             pass
 
     def _normalize_source_arg(self, source_or_checked: Any = "ui") -> str:
+        """Convertit l'argument reçu d'un slot Qt (`bool`) ou d'un raccourci (`str`) en identifiant de source."""
         # QPushButton.clicked(bool) passe False/True ; hotkeys peut passer "hotkey"
         if isinstance(source_or_checked, bool):
             return "ui"
@@ -495,6 +502,7 @@ class PhenixVoiceController:
         )
 
     def set_pending_correction_text(self, new_text: str) -> None:
+        """Met à jour le texte de correction en attente (sans rogner les espaces) et synchronise le miroir d'épellation."""
         if self._correction_open:
             # PAS de .strip() : un espace ajouté à la main dans le champ doit
             # survivre aux resynchronisations suivantes (seuls les retours à la
@@ -564,15 +572,12 @@ class PhenixVoiceController:
             self.hud.set_correction_edit_text(cleaned)
 
     def toggle_help(self) -> None:
+        """Affiche ou masque le panneau d'aide contextuelle « Que puis-je dire ? »."""
         self._help_visible = not self._help_visible
         self.hud.show_help(self._build_help_text(), self._help_visible)
 
-    def _close_help(self) -> None:
-        if self._help_visible:
-            self._help_visible = False
-            self.hud.show_help("", False)
-
     def _build_help_text(self) -> str:
+        """Construit le texte HTML de l'aide adapté à l'état courant (correction, muet, veille, épellation, écoute)."""
         common = (
             "• <b>F8</b> ou <b>« Couper Phénix »</b> : allumer/couper totalement le micro<br>"
             "• <b>F9</b> : basculer Écoute active / Veille vocale<br>"
@@ -649,6 +654,7 @@ class PhenixVoiceController:
         return f"{state}<br><br>{cmds}"
 
     def _restore_correction_target_focus(self) -> None:
+        """Redonne le focus Win32 à la fenêtre active lors de l'ouverture de « Corriger ça » avant d'injecter."""
         hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
         if hwnd:
             try:
@@ -661,10 +667,11 @@ class PhenixVoiceController:
                 pass
 
     def _perform_replacement(self, new_text: str, learn: bool) -> None:
+        """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
         # Si l'utilisateur a édité manuellement dans le HUD, redonner le focus à la fenêtre cible avant d'envoyer Backspace/texte
         self._restore_correction_target_focus()
         self.hud.hide_symbol_choice()
-        old_seg, new_seg = self.shadow_buffer.replace_last(
+        old_seg, _ = self.shadow_buffer.replace_last(
             new_text, discard_audio=not learn
         )
         self._close_correction_bar()
@@ -707,6 +714,7 @@ class PhenixVoiceController:
             )
 
     def _close_correction_bar(self) -> None:
+        """Ferme la fenêtre de correction (et la fenêtre d'épellation si elle en dépendait) sans rien injecter."""
         if self._correction_open:
             self._correction_open = False
             self._pending_correction_text = ""
@@ -760,6 +768,7 @@ class PhenixVoiceController:
             pass
 
     def _stt_worker_loop(self) -> None:
+        """Boucle principale du thread STT : charge Whisper DirectML, consomme les souffles et route les intentions."""
         try:
             # Raccourcis F8/F9 actifs DÈS le démarrage (le chargement du moteur
             # prend plusieurs secondes — pendant ce délai, les touches doivent
@@ -915,8 +924,8 @@ class PhenixVoiceController:
                         raw_stt=result.text,
                         arbitrated=arbitrated.best_text,
                         text_to_inject=processed.text_to_inject,
-                        target_arg=getattr(processed, "target_arg", None),
-                        choice_index=getattr(processed, "choice_index", None),
+                        target_arg=processed.target_arg,
+                        choice_index=processed.choice_index,
                     )
 
                 # Routage des intentions
@@ -1338,6 +1347,7 @@ class PhenixVoiceController:
                     pass
 
     def shutdown(self) -> None:
+        """Arrête proprement les moniteurs, la capture audio, le thread STT et ferme l'application Qt."""
         if not self._running:
             return
         self.injection_logger.log_action(
@@ -1361,6 +1371,7 @@ class PhenixVoiceController:
 
 
 def main() -> None:
+    """Point d'entrée CLI de Phénix Voice : parse les options, lance le contrôleur et la boucle Qt."""
     parser = argparse.ArgumentParser(
         description="Phénix Voice — Dictée universelle adaptative accélérée sur GPU AMD"
     )

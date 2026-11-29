@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Entraînement LoRA RÉEL de Whisper Large-v3-Turbo — étape 5 (JOURNAL session 13).
 
 Réutilise le chemin validé par ``tools/lora_bench.py`` :
@@ -77,6 +77,7 @@ class SpeechDataset(Dataset):
     """Segments (wav + texte) -> features mel variable-length + labels tokenisés."""
 
     def __init__(self, items: list[tuple[Path, str]], processor, max_frames: int):
+        """Prépare l'accès features mel + labels ; `max_frames` plafonne l'audio."""
         import soundfile as sf
         import soxr
 
@@ -88,9 +89,11 @@ class SpeechDataset(Dataset):
         self.max_frames = max_frames
 
     def __len__(self) -> int:
+        """Nombre de segments du jeu."""
         return len(self.items)
 
     def __getitem__(self, i: int) -> dict[str, torch.Tensor]:
+        """Charge un segment : WAV -> mono 16 kHz -> features mel + labels."""
         wav, text = self.items[i]
         audio, sr = self._sf.read(str(wav), dtype="float32", always_2d=True)
         audio = audio.mean(axis=1)
@@ -121,7 +124,8 @@ def collate(batch: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
     if n_feat % 2:
         n_feat += 1
     n_lab = max(b["labels"].shape[0] for b in batch)
-    feats = torch.zeros(len(batch), n_mel, n_feat)
+    feats = torch.zeros(len(batch), n_mel, n_feat)  # zéros = trames au-delà de la longueur réelle
+    # -100 = valeur ignorée par CrossEntropy : le padding des labels n'ajoute pas de perte.
     labels = torch.full((len(batch), n_lab), -100, dtype=torch.long)
     for i, b in enumerate(batch):
         t = b["input_features"].shape[-1]
@@ -131,6 +135,7 @@ def collate(batch: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
 
 
 def main() -> int:
+    """Entraîne l'adaptateur LoRA sur le manifeste JSONL puis sauvegarde adaptateur et journaux."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True, help="manifeste JSONL (audio + text)")
     parser.add_argument("--out", type=Path, default=Path("adapters/lora_run"), help="dossier de sortie (adaptateur + logs)")
@@ -198,6 +203,7 @@ def main() -> int:
     _orig_forward = _whisper.forward
 
     def _compat_forward(*args, **kwargs):
+        """Retire input_ids/inputs_embeds nuls avant d'appeler le forward Whisper."""
         for key in ("input_ids", "inputs_embeds"):
             if kwargs.get(key) is None:
                 kwargs.pop(key, None)
@@ -212,6 +218,7 @@ def main() -> int:
     _orig_enc_forward = _enc.forward
 
     def _enc_forward(input_features, attention_mask=None, **kwargs):
+        """Ajuste max_source_positions et embed_positions à la taille réelle du batch."""
         n = input_features.shape[-1]
         saved = (_enc.config.max_source_positions, _enc.embed_positions.num_embeddings)
         _enc.config.max_source_positions = n // 2

@@ -21,6 +21,7 @@ from phenix_voice.postprocess.punctuation import is_phenix_command
 
 
 def _normalize(text: str) -> str:
+    """Normalise un énoncé en minuscules sans ponctuation pour comparer les confusions de commandes."""
     cleaned = text.strip().lower()
     cleaned = re.sub(r"[.!?,;:«»\"'…]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -84,6 +85,7 @@ class PlausibilityArbitrator:
         rules_path: str | Path = "user_data/learned_rules.json",
         enable_strict_dictionary: bool = False,
     ) -> None:
+        """Charge les confusions phonétiques connues depuis `rules_path`."""
         self.rules_path = Path(rules_path)
         # Par défaut False : pas de remplacement aveugle à 100 % sur le texte libre
         self.enable_strict_dictionary = enable_strict_dictionary
@@ -92,6 +94,7 @@ class PlausibilityArbitrator:
         self.reload()
 
     def reload(self) -> None:
+        """Recharge depuis le disque les confusions d'énoncés et de mots apprises."""
         if not self.rules_path.exists():
             return
         try:
@@ -238,7 +241,7 @@ class PlausibilityArbitrator:
             scored_candidates.append((combined, cand, plaus))
 
         scored_candidates.sort(key=lambda x: x[0], reverse=True)
-        best_combined, chosen_text, chosen_plaus = scored_candidates[0]
+        _, chosen_text, chosen_plaus = scored_candidates[0]
         was_adapted = chosen_text != raw_text.strip()
         reason = "Alternative Whisper plus plausible" if was_adapted else ""
 
