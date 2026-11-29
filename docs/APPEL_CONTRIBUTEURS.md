@@ -30,8 +30,9 @@ dysarthriques : cherche co-développeurs Python
 >
 > Ce qui marche aujourd'hui :
 > - dictée directe dans toutes les fenêtres Windows (zéro boîte de dictée) ;
-> - commandes vocales protégées par empreinte acoustique (infaillibles même
->   avec une voix fatiguée) ;
+> - commandes vocales protégées par empreinte acoustique (protégées contre la
+>   dérive, même avec une voix fatiguée — un filet acoustique, pas une
+>   garantie absolue) ;
 > - mode épellation (alphabet OTAN) pour ce que la voix ne passe pas ;
 > - **100 % hors ligne**, GPU AMD/Intel/NVIDIA via ONNX/DirectML (pas de
 >   carte NVIDIA obligatoire, pas de cloud) ;
