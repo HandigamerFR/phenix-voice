@@ -28,6 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+    "ruff>=0.6.0",
 ]
 
 [project.scripts]
@@ -35,3 +36,9 @@ phenix-voice = "phenix_voice.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/phenix_voice"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["__pycache__", "build", "dist", ".venv"]
+src = ["src/phenix_voice", "tests", "tools"]

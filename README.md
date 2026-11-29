@@ -1,6 +1,14 @@
 # Phénix Voice (`phenix-voice`) 🔥🎙️
 
-**Phénix Voice** est une solution moderne de reconnaissance vocale, de dictée universelle et de contrôle de Windows 100 % locale, pensée pour s'adapter aux voix atypiques ou dysarthriques et remplacer avantageusement *Dragon NaturallySpeaking*.
+**Phénix Voice** est une solution moderne de reconnaissance vocale, de dictée universelle et de contrôle de Windows **100 % locale**, pensée pour s'adapter aux voix atypiques ou dysarthriques et remplacer avantageusement *Dragon NaturallySpeaking*.
+
+> **Vue d'ensemble** : Le projet est **actuellement développé et testé uniquement sur Windows** (architecture win32, `SendInput`, `UI Automation`). Windows est la plateforme qui a commencé, mais elle n'est pas encore stable ni en production.
+>
+> > **Note technique** : `DirectML` est une extension de DirectX 12, donc **exclusif à Windows**. Sur Linux, ONNX Runtime utilise le backend **Vulkan** ; sur macOS, il utilise **Metal** (Apple Silicon) ou CPU. La migration vers ces backends est un chantier planifié.
+>
+> - **Windows** : le seul support actif, en développement (stade expérimental).
+> - **Linux / macOS** : cibles futures. Les briques IA (ONNX Runtime) sont déjà agnostiques, mais les couches système (capture audio, contrôle fenêtre, injection clavier) doivent être réécrites pour chaque plate-forme.
+> - **Objectif** : une unique base de code, trois plateformes, un parcours utilisateur identique.
 
 > **Statut** : en développement actif. La phase « dictée + commandes + épellation »
 > est fonctionnelle et testée en conditions réelles ; le projet recherche des

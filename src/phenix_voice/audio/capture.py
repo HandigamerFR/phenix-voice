@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import queue
-import threading
-from typing import Callable
 import numpy as np
+import queue
 import sounddevice as sd
+import threading
+from collections.abc import Callable
 
 from phenix_voice.audio.vad import BreathSegmenter, CHUNK_SAMPLES
 

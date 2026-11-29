@@ -14,8 +14,9 @@ sinon `None` — le flux part alors vers le moteur STT.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import wave
+from pathlib import Path
+
 import numpy as np
 
 from phenix_voice.audio.vad import CHUNK_SAMPLES, SileroVAD
