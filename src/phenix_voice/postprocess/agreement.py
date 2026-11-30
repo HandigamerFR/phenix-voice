@@ -97,17 +97,20 @@ def agreement_variants(text: str, max_variants: int = 9) -> list[str]:
 
 
 def merge_agreement_alternatives(
-    text: str, alternatives: list[str], max_total: int = 9
+    text: str,
+    alternatives: list[str],
+    max_total: int = 9,
+    max_agreement: int = 2,
 ) -> list[str]:
-    """Variantes d'accord + alternatives STT, dédoublonnées, plafonnées.
+    """Hypothèses STT d'abord, puis au plus `max_agreement` variantes d'accord réelles.
 
-    Les variantes d'accord passent en TÊTE (c'est la demande explicite de la
-    boîte « Corriger ça »), puis viennent les hypothèses acoustiques du STT.
+    Décision issue #23-b : les variantes Lexique383 sont des formes réelles mais
+    souvent hors contexte (et grammaticalement fautives) — elles ne doivent plus
+    occuper les premières places devant les hypothèses acoustiques.
     """
     merged: list[str] = []
     seen: set[str] = set()
-    # Chaîne ordonnée : variantes d'accord d'abord, puis alternatives STT.
-    chain = agreement_variants(text, max_variants=max_total) + list(alternatives)
+    chain = list(alternatives) + agreement_variants(text, max_variants=max_agreement)
     for alt in chain:
         key = (alt or "").strip().casefold()
         if not key or key in seen:

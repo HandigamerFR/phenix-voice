@@ -33,7 +33,10 @@ from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
-from phenix_voice.postprocess.suggestion_origins import classify_alternatives
+from phenix_voice.postprocess.suggestion_origins import (
+    classify_alternatives,
+    sort_by_origin,
+)
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     SpellingCasingState,
@@ -858,14 +861,17 @@ class PhenixVoiceController:
                 # retenu exclu et dédoublonnage : la fenêtre « Corriger ça » propose
                 # ainsi des choix directement comparables à ce qui a été écrit.
                 if arbitrated.ranked_alternatives:
-                    arbitrated = replace(
-                        arbitrated,
-                        ranked_alternatives=self.processor.format_alternatives(
-                            arbitrated.ranked_alternatives,
-                            previous_text=recent_ctx,
-                            chosen_text=(processed.text_to_inject or arbitrated.best_text),
-                        ),
+                    cleaned_alts = self.processor.format_alternatives(
+                        arbitrated.ranked_alternatives,
+                        previous_text=recent_ctx,
+                        chosen_text=(processed.text_to_inject or arbitrated.best_text),
                     )
+                    # Issue #23-b : les combinaisons de deux substitutions (bruit
+                    # probable) passent APRÈS les hypothèses à une position.
+                    cleaned_alts = sort_by_origin(
+                        processed.text_to_inject or arbitrated.best_text, cleaned_alts
+                    )
+                    arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
 
                 # Journalisation diagnostique
                 try:

@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
-from phenix_voice.postprocess.suggestion_origins import classify_alternatives
+from phenix_voice.postprocess.suggestion_origins import (
+    classify_alternatives,
+    sort_by_origin,
+)
 
 
 def test_agreement_variant_est_etiquette():
@@ -31,3 +34,13 @@ def test_liste_vide_et_alignement():
     origines = classify_alternatives("Mot", ["Mot,", "MOT"], [])
     assert origines == ["stt-unit", "stt-unit"]
     assert len(origines) == 2
+
+
+def test_les_combinaisons_passent_apres_les_substitutions_unitaires():
+    base = "Deux dictées focales."
+    alts = ["2ux dictées voccales.", "Deux dictées focales,", "Deux dictées focale."]
+    assert sort_by_origin(base, alts) == [
+        "Deux dictées focales,",
+        "Deux dictées focale.",
+        "2ux dictées voccales.",
+    ]

@@ -334,22 +334,25 @@ class CorrectionWindow(QWidget):
             f"✏️ Corriger « {clean_target} » — choisissez 1…{max(count, 1)} "
             "(proposition dans le champ, rien inséré avant validation) :"
         )
-        # Signal « moins de neuf choix » : on dit explicitement combien il y en a.
-        if count >= 9:
-            self.alt_count_label.setText("✅ 9/9 choix disponibles")
-            self.alt_count_label.setStyleSheet("color: #4ade80;")
-        elif count > 0:
-            self.alt_count_label.setText(
-                f"⚠️ {count}/9 choix seulement — le système n'a pas trouvé "
-                "plus d'alternatives pour ce souffle."
-            )
-            self.alt_count_label.setStyleSheet("color: #fbbf24;")
+        # Indicateur de QUALITÉ (issue #23-b) : on ne célèbre plus le « 9/9 »,
+        # on dit combien d'hypothèses acoustiques réelles sont proposées.
+        counts = {key: origins.count(key) for key in ORIGIN_BADGES}
+        n_stt = counts["stt-unit"]
+        if origins:
+            parts = [f"{n_stt} hypothèse(s) STT", f"{counts['stt-combo']} combinaison(s)"]
+            parts.append(f"{counts['agreement']} accord(s)")
+            if counts["symbol"]:
+                parts.append(f"{counts['symbol']} symbole(s)")
+            self.alt_count_label.setText(" · ".join(parts))
+        elif count:
+            self.alt_count_label.setText(f"{count} suggestion(s) — origine non tracée")
         else:
             self.alt_count_label.setText(
-                "❌ 0/9 choix — aucune alternative trouvée : modifiez le champ "
-                "à la main ou re-dictez la phrase."
+                "❌ 0 suggestion : modifiez le champ à la main ou re-dictez la phrase."
             )
-            self.alt_count_label.setStyleSheet("color: #f87171;")
+        self.alt_count_label.setStyleSheet(
+            "color: #4ade80;" if n_stt or not origins else "color: #fbbf24;"
+        )
         self._programmatic_edit = True
         try:
             self.correction_edit.setText(clean_target)

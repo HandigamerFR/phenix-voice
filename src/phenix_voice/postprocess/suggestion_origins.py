@@ -54,3 +54,13 @@ def classify_alternatives(
                 continue
         origins.append("stt-combo")
     return origins
+
+
+def sort_by_origin(base: str, alternatives: list[str] | None) -> list[str]:
+    """Replace les combinaisons après les substitutions unitaires (tri stable)."""
+    items = list(alternatives or [])
+    origins = classify_alternatives(base, items)
+    order = {"stt-unit": 0, "agreement": 1, "symbol": 1, "stt-combo": 2}
+    return [
+        alt for alt, origin in sorted(zip(items, origins), key=lambda pair: order.get(pair[1], 1))
+    ]

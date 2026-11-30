@@ -78,14 +78,17 @@ def test_empty_or_blank_text_has_no_variants() -> None:
     assert agreement_variants("   ") == []
 
 
-def test_merge_puts_agreement_variants_first_and_caps_at_nine() -> None:
-    stt_alts = [f"hypothèse acoustique {i}" for i in range(12)]
+def test_merge_puts_stt_first_agreement_after_and_caps_at_nine() -> None:
+    stt_alts = [f"hypothèse acoustique {i}" for i in range(4)]
     merged = merge_agreement_alternatives(
         "les conversations sont terminées.", stt_alts, max_total=9
     )
     assert len(merged) <= 9
-    assert merged[0] == "les conversations sont terminé."
-    assert "hypothèse acoustique 0" in merged
+    assert merged[0] == "hypothèse acoustique 0"
+    # Au plus deux variantes d'accord, reléguées APRÈS les hypothèses STT.
+    agreements = [a for a in merged if a.startswith("les conversations")]
+    assert 1 <= len(agreements) <= 2
+    assert all(merged.index(a) > merged.index("hypothèse acoustique 0") for a in agreements)
 
 
 def test_merge_deduplicates_stt_alternative_equal_to_variant() -> None:
