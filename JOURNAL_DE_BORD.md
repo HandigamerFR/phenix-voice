@@ -707,6 +707,12 @@ Deux échecs répertoriés par l'utilisateur, diagnostic mené sur `logs/injecti
 - **Note coût** : l'utilisateur a demandé de **limiter les appels d'outils** (jetons) — Browse est utile mais coûteux ; privilégier le travail en local, navigateur seulement si nécessaire.
 - **Reste** : valider la publication du message de correction ; puis reprendre les issues (ordre choisi : doc + nouvelles issues d'abord, ensuite #18 ou #2).
 
+### 22. Issue #18 — 1re PR : table intent -> handler et tests de routage (30/11)
+- **Choix** : sans sous-agent (economie de jetons) ; decoupage en PR : (1) table + tests, (2) services `correction.py`/`mic_state.py`, (3) suite.
+- **`main.py` refactoré** : `_stt_worker_loop` passe de **577 à 180 lignes** ; `PhenixVoiceController` de **1242 à ~854 lignes**. Les 16 branches `if processed.intent == ...` sont extraites en fonctions module `_handle_*` (`ctrl` au lieu de `self`) dans une table `_INTENT_HANDLERS = {VoiceIntentType.X: _handle_x}` ; `dispatch_intent(ctrl, processed, result, segment, arbitrated)` applique le filtre mode épellation (retour `False` = ignoré) puis appelle le handler. Le `continue` de la boucle après `dispatch` remplace les 16 `continue` des branches ; le `continue` interne de la commande de casse épellation devient `return`. Comportement identique (aucune logique métier modifiée).
+- **Nouveaux tests** `tests/test_intent_routing.py` (7 tests) : table exhaustive (16/16 intentions, aucun handler orphelin), dispatch mute, sleep/wake, filtrage épellation, `APPLY_CORRECTION` autorisé seulement si correction ouverte, commande de casse sans injection, intention inconnue sans effet. Aucun GPU/microphone requis (contrôleur `SimpleNamespace`).
+- **Validation** : suite complète `pytest -q` → **171 passed, 1 failed préexistant** (`test_phase1` cmd_oups, hors sujet, identique à l'état avant refactoring). Le ciblé `test_intent_routing.py + test_hotkeys.py + test_phase1.py` → 17 passed, même échec préexistant.
+
 ### 21. Presentation multi-plateformes harmonisee et clarification CONTRIBUTING (30/11)
 - **Etat du depot au demarrage** : `ab6355a` (CI GitHub Actions Windows 3.11/3.12 + ruff + templates PR/ISSUE, issue #1 pourtant encore **ouverte**) et `44450b1` (journal de cette session) — travaux realises ailleurs, repris ici sans conflit.
 - **Demande utilisateur** : ne plus dire « l'application tourne sous Windows » mais « pour l'instant sous Windows, avec l'objectif Linux et macOS » dans la description du depot et la documentation.

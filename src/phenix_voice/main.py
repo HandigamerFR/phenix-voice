@@ -928,407 +928,9 @@ class PhenixVoiceController:
                         choice_index=processed.choice_index,
                     )
 
-                # Routage des intentions
-                # Mode épellation : la fenêtre n'écoute QUE lettres / chiffres /
-                # symboles / espace (+ sécurité micro/veille/aide). Toute autre
-                # commande est ignorée et journalisée (droit de changer d'avis,
-                # pas d'effet de bord caché).
-                if self._spelling_mode and (
-                    processed.intent not in SPELLING_ALLOWED_INTENTS
-                    or (
-                        processed.intent == VoiceIntentType.APPLY_CORRECTION
-                        and not self._correction_open
-                    )
-                ):
-                    self.injection_logger.log_action(
-                        "spelling_command_ignored",
-                        intent=processed.intent.value,
-                        raw_stt=result.text,
-                    )
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.MUTE_MIC:
-                    self.mute_mic_completely()
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, result="muted")
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.SHOW_HELP:
-                    self.toggle_help()
-                    if self.is_muted:
-                        self.hud.set_state(MicState.MUTED)
-                    elif self.is_sleeping:
-                        self.hud.set_state(MicState.SLEEPING)
-                    else:
-                        self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, help_visible=self._help_visible)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.ENTER_SPELLING:
-                    self.enter_spelling_mode()
-                    self.hud.set_transcript(
-                        "Mode épellation activé — dites Alpha, Bravo, Charlie… "
-                        "« chiffre 5 », « espace » (« Fin épellation » / "
-                        "« Passer en mode dictée » pour quitter)",
-                        result.total_ms,
-                    )
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, spelling_mode=True)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.EXIT_SPELLING:
-                    self._exit_spelling_mode()
-                    self.hud.set_transcript(
-                        "Mode épellation désactivé — retour à la dictée normale",
-                        result.total_ms,
-                    )
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, spelling_mode=False)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.SLEEP:
-                    prev_sleeping, prev_muted = self.is_sleeping, self.is_muted
-                    self.is_sleeping = True
-                    self._exit_spelling_mode()
-                    self.hud.set_state(MicState.SLEEPING)
-                    self.injection_logger.log_action(
-                        "sleep_state_changed",
-                        source="voice",
-                        previous_sleeping=prev_sleeping,
-                        sleeping=True,
-                        previous_muted=prev_muted,
-                        muted=self.is_muted,
-                    )
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, sleeping=True)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.WAKE:
-                    prev_sleeping, prev_muted = self.is_sleeping, self.is_muted
-                    self.is_sleeping = False
-                    self.processor.reset_context()
-                    self.hud.set_state(MicState.LISTENING)
-                    self.hud.set_transcript(
-                        "Écoute reprise — Parlez librement", result.total_ms
-                    )
-                    self.injection_logger.log_action(
-                        "sleep_state_changed",
-                        source="voice",
-                        previous_sleeping=prev_sleeping,
-                        sleeping=False,
-                        previous_muted=prev_muted,
-                        muted=self.is_muted,
-                    )
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, sleeping=False)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.PRESS_ENTER:
-                    self._close_correction_bar()
-                    self.shadow_buffer.press_enter_key()
-                    self.hud.set_transcript("[Touche Entrée ↵]", result.total_ms)
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.OUPS_NO_LEARN:
-                    if self._correction_open:
-                        # Si le volet de correction est ouvert, « Annuler sans apprendre » le passe en mode SANS apprendre
-                        self._learn_on_correction = False
-                        last = self.shadow_buffer.last_segment
-                        if last:
-                            self.hud.show_correction_panel(
-                                last.injected_text,
-                                last.alternatives[:9],
-                                learn_enabled=False,
-                            )
-                        self.injection_logger.log_action("command_executed", intent=processed.intent.value, mode="disable_learn_in_correction")
-                    else:
-                        self.oups_scratch_without_learning()
-                        self.injection_logger.log_action("command_executed", intent=processed.intent.value, mode="scratch_no_learn")
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.SCRATCH_LAST:
-                    self._close_correction_bar()
-                    self.shadow_buffer.scratch_last(discard_audio=False)
-                    self.hud.set_transcript("[Dernier souffle effacé]", result.total_ms)
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.REVISE_COMMAND:
-                    # « C'était une commande » : efface le texte dicté à tort et ouvre la correction sur le segment concerné
-                    self._close_correction_bar()
-                    erased = self.shadow_buffer.scratch_last(discard_audio=False)
-                    self.hud.set_transcript(
-                        "[Commande reconnue à posteriori — segment effacé, corrigez ou validez la commande]",
-                        result.total_ms,
-                    )
-                    if erased is not None:
-                        self.hud.show_correction_panel(
-                            erased.raw_text,
-                            [],
-                            learn_enabled=self._learn_on_correction,
-                        )
-                    self.injection_logger.log_action(
-                        "command_executed",
-                        intent=processed.intent.value,
-                        erased_text=(erased.injected_text if erased else None),
-                        erased_raw=(erased.raw_text if erased else None),
-                        result=("opened_correction" if erased else "no_segment"),
-                    )
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.OPEN_CORRECTION:
-                    if processed.target_arg:
-                        self.shadow_buffer.select_word_in_last_segments(processed.target_arg)
-                    self.open_correction_for_last()
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, target_arg=processed.target_arg)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.OPEN_STUDIO:
-                    # Signal → thread GUI (ouvrir une fenêtre depuis le thread STT
-                    # n'est pas sûr) ; la dictée se met en veille tout seul.
-                    self.hud.signals.studio_requested.emit()
-                    self.hud.set_transcript(
-                        "[Studio d'étalonnage ouvert — la dictée est en veille pendant l'étalonnage]",
-                        result.total_ms,
-                    )
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.CHOOSE_ALT:
-                    self.apply_correction_choice(processed.choice_index)
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, choice_index=processed.choice_index)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.APPLY_CORRECTION:
-                    if self._correction_open:
-                        self.apply_pending_correction()
-                    elif processed.text_to_inject:
-                        self.shadow_buffer.inject_and_record(
-                            text_to_inject=processed.text_to_inject,
-                            raw_text=result.text,
-                            alternatives=arbitrated.ranked_alternatives[:9],
-                            audio_pcm=segment,
-                        )
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, correction_open=self._correction_open)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                if processed.intent == VoiceIntentType.SELECT_TARGET:
-                    ok = self.shadow_buffer.select_word_in_last_segments(
-                        processed.target_arg
-                    )
-                    msg = (
-                        f"[Sélectionné : « {processed.target_arg} »]"
-                        if ok
-                        else f"[Mot introuvable : « {processed.target_arg} »]"
-                    )
-                    self.hud.set_transcript(msg, result.total_ms)
-                    self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.log_action("command_executed", intent=processed.intent.value, target_arg=processed.target_arg, found=ok)
-                    self.injection_logger.clear_segment_context()
-                    continue
-
-                # Dictée de texte : si le volet « Corriger ça » est ouvert, la nouvelle dictée est
-                # proposée dans le champ de correction SANS application automatique (anti-bafouillage / anti-coupure).
-                # L'utilisateur doit valider explicitement (bouton, « Valider la correction », ou choix 1…9).
-                if processed.intent == VoiceIntentType.DICTATION:
-                    inject_text = processed.text_to_inject
-                    # Mode épellation (alphabet radio) : convertir les mots NATO en
-                    # lettres, sans ponctuation auto. Filtrage sur l'utile : si le
-                    # STT n'a rien d'utile, on cherche dans ses alternatives (« M. »
-                    # parmi les hypothèses de « Make. ») puis on REJETTE explicitement
-                    # — plus jamais de silence en mode épellation.
-                    spelling_rejected: str | None = None
-                    if self._spelling_mode:
-                        # Commandes de casse dites à l'orthographe naturelle
-                        # (« Majuscule », « Tout en majuscules », « Fin majuscules »
-                        # + minuscules ; singulier/pluriel acceptés — « s » muet).
-                        # Elles ne produisent aucun texte : juste un changement d'état.
-                        casing_cmd = spelling_casing_command(
-                            result.text, result.alternatives
-                        )
-                        if casing_cmd is not None:
-                            self._spelling_casing.apply_command(casing_cmd)
-                            self.hud.set_transcript(
-                                _SPELLING_CASING_LABELS[casing_cmd],
-                                result.total_ms,
-                                "[Mode épellation — lettres OTAN, « espace », « Fin épellation »]",
-                            )
-                            self.injection_logger.log_action(
-                                "spelling_casing_command",
-                                command=casing_cmd,
-                                raw_stt=result.text,
-                            )
-                            if not self.is_sleeping and not self.is_muted:
-                                self.hud.set_state(MicState.LISTENING)
-                            self.injection_logger.clear_segment_context()
-                            continue
-                        inject_text, spelling_rejected, nato_hit = (
-                            spelling_with_acoustic_net(
-                                self.protector, segment, result.text, result.alternatives
-                            )
-                        )
-                        if nato_hit is not None:
-                            self.injection_logger.log_action(
-                                "spelling_acoustic_match",
-                                nato_word=nato_hit[0],
-                                distance=round(nato_hit[1], 4),
-                                letter=inject_text,
-                                raw_stt=result.text,
-                            )
-                        if inject_text:
-                            # Casse active : « Majuscule » consommée par la 1re lettre,
-                            # « Tout en majuscules » persiste jusqu'à « Fin majuscules ».
-                            inject_text = self._spelling_casing.apply_to_text(inject_text)
-                    # Forme orale ambiguë (« euro », « paragraphe »…) : le symbole est inséré
-                    # par défaut et une popup propose aussi le mot dicté (voix « choix un /
-                    # deux » ou clic), façon Dragon. Alternative complète = [symbole, mot].
-                    show_symbol_popup = (
-                        not self._spelling_mode
-                        and not self._correction_open
-                        and bool(processed.symbol_choices)
-                    )
-                    if inject_text:
-                        if self._correction_open:
-                            if self._spelling_mode:
-                                # Épellation depuis la correction : chaque chunk
-                                # s'INSÈRE à la position du curseur du champ actif
-                                # (épellation si ouverte, sinon correction) — le
-                                # curseur cliqué n'est plus ignoré. Rien n'est
-                                # inséré dans l'éditeur avant validation explicite.
-                                proposed, new_cursor = insert_chunk_at_cursor(
-                                    self._pending_correction_text,
-                                    inject_text,
-                                    self.hud.active_insert_position(),
-                                )
-                            else:
-                                # Nouvelle dictée : remplace la proposition (pas
-                                # d'append hors épellation). Seuls les retours à
-                                # la ligne résiduels sont rognés — les espaces de
-                                # tête/queue du texte dicté sont conservés.
-                                proposed = inject_text.strip("\r\n")
-                                new_cursor = len(proposed)
-                            self._pending_correction_text = proposed
-                            # Les DEUX champs sont réécrits avec le curseur
-                            # RESTAURÉ juste après l'insertion.
-                            self.hud.set_correction_edit_text(
-                                proposed, cursor=new_cursor
-                            )
-                            if self._spelling_mode:
-                                self.hud.set_spelling_text(proposed, cursor=new_cursor)
-                            self.injection_logger.log_action(
-                                "dictation_proposed_to_correction",
-                                text=proposed,
-                                spelling_mode=self._spelling_mode,
-                                raw_stt=result.text,
-                            )
-                            mode_tag = " [Épellation]" if self._spelling_mode else ""
-                            self.hud.set_transcript(
-                                proposed,
-                                result.total_ms,
-                                f"[Proposition de correction{mode_tag} — cliquez « Appliquer » ou dites « Valider la correction »]",
-                            )
-                        else:
-                            seg_alternatives = (
-                                processed.symbol_choices
-                                if show_symbol_popup
-                                else arbitrated.ranked_alternatives[:9]
-                            )
-                            if not show_symbol_popup and not self._spelling_mode:
-                                # Variantes d'accord (Lexique383) du texte dicté : la
-                                # boîte « Corriger ça » propose TOUTES les formes réelles
-                                # (même grammaticalement fautives au contexte près) ;
-                                # le texte écrit par défaut, lui, reste correct.
-                                seg_alternatives = merge_agreement_alternatives(
-                                    inject_text, seg_alternatives
-                                )
-                            if not show_symbol_popup:
-                                # Une popup de symbole éventuellement ouverte sur un segment précédent est obsolète.
-                                self.hud.hide_symbol_choice()
-                            self.shadow_buffer.inject_and_record(
-                                text_to_inject=inject_text,
-                                raw_text=result.text,
-                                alternatives=seg_alternatives,
-                                audio_pcm=segment,
-                            )
-                            if self._spelling_mode:
-                                # Miroir dans la fenêtre d'épellation (insertion directe)
-                                self.hud.append_spelling_text(inject_text)
-                            alt_preview = (
-                                f"(Alt: {arbitrated.ranked_alternatives[0]})"
-                                if arbitrated.ranked_alternatives and not self._spelling_mode
-                                else ""
-                            )
-                            display_text = inject_text
-                            if self._spelling_mode:
-                                alt_preview = "[Épellation]"
-                            elif show_symbol_popup:
-                                alt_preview = (
-                                    f"[Symbole « {processed.symbol_char} » — « choix un » = symbole, "
-                                    "« choix deux » = mot — proposition à valider]"
-                                )
-                            self.hud.set_transcript(
-                                display_text, result.total_ms, alt_preview
-                            )
-                            if show_symbol_popup:
-                                self.hud.show_symbol_choice(
-                                    processed.symbol_form,
-                                    [
-                                        f"{processed.symbol_char} (symbole)",
-                                        f"{processed.symbol_form} (mot)",
-                                    ],
-                                )
-                                self.injection_logger.log_action(
-                                    "symbol_choice_popup",
-                                    form=processed.symbol_form,
-                                    symbol=processed.symbol_char,
-                                    text=inject_text,
-                                )
-                    else:
-                        if spelling_rejected is not None:
-                            # Rejet explicite en mode épellation : on montre ce qui
-                            # n'a pas été reconnu (l'utilisateur sait qu'il faut
-                            # redire la lettre) — plus jamais de silence.
-                            self.hud.set_transcript(
-                                f"❌ Épellation non reconnue : « {spelling_rejected} »",
-                                result.total_ms,
-                                "[Mode épellation — dites une lettre (alphabet radio), "
-                                "« espace », « chiffre X » ou « Fin épellation »]",
-                            )
-                            self.injection_logger.log_action(
-                                "spelling_rejected",
-                                raw_stt=result.text,
-                                spelling_mode=True,
-                            )
-                        else:
-                            self.injection_logger.log_action(
-                                "dictation_empty",
-                                spelling_mode=self._spelling_mode,
-                                raw_stt=result.text,
-                            )
-
-                    if not self.is_sleeping and not self.is_muted:
-                        self.hud.set_state(MicState.LISTENING)
-                    self.injection_logger.clear_segment_context()
+                # Routage des intentions (table intent -> handler, issue #18)
+                dispatch_intent(self, processed, result, segment, arbitrated)
+                continue
             except Exception as e:
                 self.injection_logger.log_action(
                     "exception",
@@ -1368,6 +970,464 @@ class PhenixVoiceController:
         app = QApplication.instance()
         if app is not None:
             app.quit()
+
+
+
+# --- Table de routage des intentions (issue #18) ------------------------------
+def dispatch_intent(
+    ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any
+) -> bool:
+    """Filtre le mode épellation puis route `processed` vers le handler enregistré.
+
+    Retourne False si la commande a été ignorée (filtrage épellation), True sinon.
+    """
+    # Mode épellation : la fenêtre n'écoute QUE lettres / chiffres /
+    # symboles / espace (+ sécurité micro/veille/aide). Toute autre
+    # commande est ignorée et journalisée (droit de changer d'avis,
+    # pas d'effet de bord caché).
+    if ctrl._spelling_mode and (
+        processed.intent not in SPELLING_ALLOWED_INTENTS
+        or (
+            processed.intent == VoiceIntentType.APPLY_CORRECTION
+            and not ctrl._correction_open
+        )
+    ):
+        ctrl.injection_logger.log_action(
+            "spelling_command_ignored",
+            intent=processed.intent.value,
+            raw_stt=result.text,
+        )
+        ctrl.injection_logger.clear_segment_context()
+        return False
+
+    handler = _INTENT_HANDLERS.get(processed.intent)
+    if handler is None:
+        return True
+    handler(ctrl, processed, result, segment, arbitrated)
+    return True
+
+
+def _handle_mute_mic(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention MUTE_MIC (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl.mute_mic_completely()
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, result="muted")
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_show_help(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention SHOW_HELP (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl.toggle_help()
+    if ctrl.is_muted:
+        ctrl.hud.set_state(MicState.MUTED)
+    elif ctrl.is_sleeping:
+        ctrl.hud.set_state(MicState.SLEEPING)
+    else:
+        ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, help_visible=ctrl._help_visible)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_enter_spelling(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention ENTER_SPELLING (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl.enter_spelling_mode()
+    ctrl.hud.set_transcript(
+        "Mode épellation activé — dites Alpha, Bravo, Charlie… "
+        "« chiffre 5 », « espace » (« Fin épellation » / "
+        "« Passer en mode dictée » pour quitter)",
+        result.total_ms,
+    )
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, spelling_mode=True)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_exit_spelling(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention EXIT_SPELLING (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl._exit_spelling_mode()
+    ctrl.hud.set_transcript(
+        "Mode épellation désactivé — retour à la dictée normale",
+        result.total_ms,
+    )
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, spelling_mode=False)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_sleep(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention SLEEP (extrait de _stt_worker_loop, comportement identique)."""
+    prev_sleeping, prev_muted = ctrl.is_sleeping, ctrl.is_muted
+    ctrl.is_sleeping = True
+    ctrl._exit_spelling_mode()
+    ctrl.hud.set_state(MicState.SLEEPING)
+    ctrl.injection_logger.log_action(
+        "sleep_state_changed",
+        source="voice",
+        previous_sleeping=prev_sleeping,
+        sleeping=True,
+        previous_muted=prev_muted,
+        muted=ctrl.is_muted,
+    )
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, sleeping=True)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_wake(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention WAKE (extrait de _stt_worker_loop, comportement identique)."""
+    prev_sleeping, prev_muted = ctrl.is_sleeping, ctrl.is_muted
+    ctrl.is_sleeping = False
+    ctrl.processor.reset_context()
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.hud.set_transcript(
+        "Écoute reprise — Parlez librement", result.total_ms
+    )
+    ctrl.injection_logger.log_action(
+        "sleep_state_changed",
+        source="voice",
+        previous_sleeping=prev_sleeping,
+        sleeping=False,
+        previous_muted=prev_muted,
+        muted=ctrl.is_muted,
+    )
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, sleeping=False)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_press_enter(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention PRESS_ENTER (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl._close_correction_bar()
+    ctrl.shadow_buffer.press_enter_key()
+    ctrl.hud.set_transcript("[Touche Entrée ↵]", result.total_ms)
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_oups_no_learn(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention OUPS_NO_LEARN (extrait de _stt_worker_loop, comportement identique)."""
+    if ctrl._correction_open:
+        # Si le volet de correction est ouvert, « Annuler sans apprendre » le passe en mode SANS apprendre
+        ctrl._learn_on_correction = False
+        last = ctrl.shadow_buffer.last_segment
+        if last:
+            ctrl.hud.show_correction_panel(
+                last.injected_text,
+                last.alternatives[:9],
+                learn_enabled=False,
+            )
+        ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, mode="disable_learn_in_correction")
+    else:
+        ctrl.oups_scratch_without_learning()
+        ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, mode="scratch_no_learn")
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_scratch_last(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention SCRATCH_LAST (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl._close_correction_bar()
+    ctrl.shadow_buffer.scratch_last(discard_audio=False)
+    ctrl.hud.set_transcript("[Dernier souffle effacé]", result.total_ms)
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_revise_command(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention REVISE_COMMAND (extrait de _stt_worker_loop, comportement identique)."""
+    # « C'était une commande » : efface le texte dicté à tort et ouvre la correction sur le segment concerné
+    ctrl._close_correction_bar()
+    erased = ctrl.shadow_buffer.scratch_last(discard_audio=False)
+    ctrl.hud.set_transcript(
+        "[Commande reconnue à posteriori — segment effacé, corrigez ou validez la commande]",
+        result.total_ms,
+    )
+    if erased is not None:
+        ctrl.hud.show_correction_panel(
+            erased.raw_text,
+            [],
+            learn_enabled=ctrl._learn_on_correction,
+        )
+    ctrl.injection_logger.log_action(
+        "command_executed",
+        intent=processed.intent.value,
+        erased_text=(erased.injected_text if erased else None),
+        erased_raw=(erased.raw_text if erased else None),
+        result=("opened_correction" if erased else "no_segment"),
+    )
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_open_correction(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention OPEN_CORRECTION (extrait de _stt_worker_loop, comportement identique)."""
+    if processed.target_arg:
+        ctrl.shadow_buffer.select_word_in_last_segments(processed.target_arg)
+    ctrl.open_correction_for_last()
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, target_arg=processed.target_arg)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_open_studio(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention OPEN_STUDIO (extrait de _stt_worker_loop, comportement identique)."""
+    # Signal → thread GUI (ouvrir une fenêtre depuis le thread STT
+    # n'est pas sûr) ; la dictée se met en veille tout seul.
+    ctrl.hud.signals.studio_requested.emit()
+    ctrl.hud.set_transcript(
+        "[Studio d'étalonnage ouvert — la dictée est en veille pendant l'étalonnage]",
+        result.total_ms,
+    )
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_choose_alt(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention CHOOSE_ALT (extrait de _stt_worker_loop, comportement identique)."""
+    ctrl.apply_correction_choice(processed.choice_index)
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, choice_index=processed.choice_index)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_apply_correction(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention APPLY_CORRECTION (extrait de _stt_worker_loop, comportement identique)."""
+    if ctrl._correction_open:
+        ctrl.apply_pending_correction()
+    elif processed.text_to_inject:
+        ctrl.shadow_buffer.inject_and_record(
+            text_to_inject=processed.text_to_inject,
+            raw_text=result.text,
+            alternatives=arbitrated.ranked_alternatives[:9],
+            audio_pcm=segment,
+        )
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, correction_open=ctrl._correction_open)
+    ctrl.injection_logger.clear_segment_context()
+
+
+def _handle_select_target(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention SELECT_TARGET (extrait de _stt_worker_loop, comportement identique)."""
+    ok = ctrl.shadow_buffer.select_word_in_last_segments(
+        processed.target_arg
+    )
+    msg = (
+        f"[Sélectionné : « {processed.target_arg} »]"
+        if ok
+        else f"[Mot introuvable : « {processed.target_arg} »]"
+    )
+    ctrl.hud.set_transcript(msg, result.total_ms)
+    ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.log_action("command_executed", intent=processed.intent.value, target_arg=processed.target_arg, found=ok)
+    ctrl.injection_logger.clear_segment_context()
+
+
+# Dictée de texte : si le volet « Corriger ça » est ouvert, la nouvelle dictée est
+# proposée dans le champ de correction SANS application automatique (anti-bafouillage / anti-coupure).
+# L'utilisateur doit valider explicitement (bouton, « Valider la correction », ou choix 1…9).
+
+
+def _handle_dictation(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
+    """Handler de l'intention DICTATION (extrait de _stt_worker_loop, comportement identique)."""
+    inject_text = processed.text_to_inject
+    # Mode épellation (alphabet radio) : convertir les mots NATO en
+    # lettres, sans ponctuation auto. Filtrage sur l'utile : si le
+    # STT n'a rien d'utile, on cherche dans ses alternatives (« M. »
+    # parmi les hypothèses de « Make. ») puis on REJETTE explicitement
+    # — plus jamais de silence en mode épellation.
+    spelling_rejected: str | None = None
+    if ctrl._spelling_mode:
+        # Commandes de casse dites à l'orthographe naturelle
+        # (« Majuscule », « Tout en majuscules », « Fin majuscules »
+        # + minuscules ; singulier/pluriel acceptés — « s » muet).
+        # Elles ne produisent aucun texte : juste un changement d'état.
+        casing_cmd = spelling_casing_command(
+            result.text, result.alternatives
+        )
+        if casing_cmd is not None:
+            ctrl._spelling_casing.apply_command(casing_cmd)
+            ctrl.hud.set_transcript(
+                _SPELLING_CASING_LABELS[casing_cmd],
+                result.total_ms,
+                "[Mode épellation — lettres OTAN, « espace », « Fin épellation »]",
+            )
+            ctrl.injection_logger.log_action(
+                "spelling_casing_command",
+                command=casing_cmd,
+                raw_stt=result.text,
+            )
+            if not ctrl.is_sleeping and not ctrl.is_muted:
+                ctrl.hud.set_state(MicState.LISTENING)
+            ctrl.injection_logger.clear_segment_context()
+            return
+        inject_text, spelling_rejected, nato_hit = (
+            spelling_with_acoustic_net(
+                ctrl.protector, segment, result.text, result.alternatives
+            )
+        )
+        if nato_hit is not None:
+            ctrl.injection_logger.log_action(
+                "spelling_acoustic_match",
+                nato_word=nato_hit[0],
+                distance=round(nato_hit[1], 4),
+                letter=inject_text,
+                raw_stt=result.text,
+            )
+        if inject_text:
+            # Casse active : « Majuscule » consommée par la 1re lettre,
+            # « Tout en majuscules » persiste jusqu'à « Fin majuscules ».
+            inject_text = ctrl._spelling_casing.apply_to_text(inject_text)
+    # Forme orale ambiguë (« euro », « paragraphe »…) : le symbole est inséré
+    # par défaut et une popup propose aussi le mot dicté (voix « choix un /
+    # deux » ou clic), façon Dragon. Alternative complète = [symbole, mot].
+    show_symbol_popup = (
+        not ctrl._spelling_mode
+        and not ctrl._correction_open
+        and bool(processed.symbol_choices)
+    )
+    if inject_text:
+        if ctrl._correction_open:
+            if ctrl._spelling_mode:
+                # Épellation depuis la correction : chaque chunk
+                # s'INSÈRE à la position du curseur du champ actif
+                # (épellation si ouverte, sinon correction) — le
+                # curseur cliqué n'est plus ignoré. Rien n'est
+                # inséré dans l'éditeur avant validation explicite.
+                proposed, new_cursor = insert_chunk_at_cursor(
+                    ctrl._pending_correction_text,
+                    inject_text,
+                    ctrl.hud.active_insert_position(),
+                )
+            else:
+                # Nouvelle dictée : remplace la proposition (pas
+                # d'append hors épellation). Seuls les retours à
+                # la ligne résiduels sont rognés — les espaces de
+                # tête/queue du texte dicté sont conservés.
+                proposed = inject_text.strip("\r\n")
+                new_cursor = len(proposed)
+            ctrl._pending_correction_text = proposed
+            # Les DEUX champs sont réécrits avec le curseur
+            # RESTAURÉ juste après l'insertion.
+            ctrl.hud.set_correction_edit_text(
+                proposed, cursor=new_cursor
+            )
+            if ctrl._spelling_mode:
+                ctrl.hud.set_spelling_text(proposed, cursor=new_cursor)
+            ctrl.injection_logger.log_action(
+                "dictation_proposed_to_correction",
+                text=proposed,
+                spelling_mode=ctrl._spelling_mode,
+                raw_stt=result.text,
+            )
+            mode_tag = " [Épellation]" if ctrl._spelling_mode else ""
+            ctrl.hud.set_transcript(
+                proposed,
+                result.total_ms,
+                f"[Proposition de correction{mode_tag} — cliquez « Appliquer » ou dites « Valider la correction »]",
+            )
+        else:
+            seg_alternatives = (
+                processed.symbol_choices
+                if show_symbol_popup
+                else arbitrated.ranked_alternatives[:9]
+            )
+            if not show_symbol_popup and not ctrl._spelling_mode:
+                # Variantes d'accord (Lexique383) du texte dicté : la
+                # boîte « Corriger ça » propose TOUTES les formes réelles
+                # (même grammaticalement fautives au contexte près) ;
+                # le texte écrit par défaut, lui, reste correct.
+                seg_alternatives = merge_agreement_alternatives(
+                    inject_text, seg_alternatives
+                )
+            if not show_symbol_popup:
+                # Une popup de symbole éventuellement ouverte sur un segment précédent est obsolète.
+                ctrl.hud.hide_symbol_choice()
+            ctrl.shadow_buffer.inject_and_record(
+                text_to_inject=inject_text,
+                raw_text=result.text,
+                alternatives=seg_alternatives,
+                audio_pcm=segment,
+            )
+            if ctrl._spelling_mode:
+                # Miroir dans la fenêtre d'épellation (insertion directe)
+                ctrl.hud.append_spelling_text(inject_text)
+            alt_preview = (
+                f"(Alt: {arbitrated.ranked_alternatives[0]})"
+                if arbitrated.ranked_alternatives and not ctrl._spelling_mode
+                else ""
+            )
+            display_text = inject_text
+            if ctrl._spelling_mode:
+                alt_preview = "[Épellation]"
+            elif show_symbol_popup:
+                alt_preview = (
+                    f"[Symbole « {processed.symbol_char} » — « choix un » = symbole, "
+                    "« choix deux » = mot — proposition à valider]"
+                )
+            ctrl.hud.set_transcript(
+                display_text, result.total_ms, alt_preview
+            )
+            if show_symbol_popup:
+                ctrl.hud.show_symbol_choice(
+                    processed.symbol_form,
+                    [
+                        f"{processed.symbol_char} (symbole)",
+                        f"{processed.symbol_form} (mot)",
+                    ],
+                )
+                ctrl.injection_logger.log_action(
+                    "symbol_choice_popup",
+                    form=processed.symbol_form,
+                    symbol=processed.symbol_char,
+                    text=inject_text,
+                )
+    else:
+        if spelling_rejected is not None:
+            # Rejet explicite en mode épellation : on montre ce qui
+            # n'a pas été reconnu (l'utilisateur sait qu'il faut
+            # redire la lettre) — plus jamais de silence.
+            ctrl.hud.set_transcript(
+                f"❌ Épellation non reconnue : « {spelling_rejected} »",
+                result.total_ms,
+                "[Mode épellation — dites une lettre (alphabet radio), "
+                "« espace », « chiffre X » ou « Fin épellation »]",
+            )
+            ctrl.injection_logger.log_action(
+                "spelling_rejected",
+                raw_stt=result.text,
+                spelling_mode=True,
+            )
+        else:
+            ctrl.injection_logger.log_action(
+                "dictation_empty",
+                spelling_mode=ctrl._spelling_mode,
+                raw_stt=result.text,
+            )
+
+    if not ctrl.is_sleeping and not ctrl.is_muted:
+        ctrl.hud.set_state(MicState.LISTENING)
+    ctrl.injection_logger.clear_segment_context()
+
+
+
+_INTENT_HANDLERS = {
+    VoiceIntentType.MUTE_MIC: _handle_mute_mic,
+    VoiceIntentType.SHOW_HELP: _handle_show_help,
+    VoiceIntentType.ENTER_SPELLING: _handle_enter_spelling,
+    VoiceIntentType.EXIT_SPELLING: _handle_exit_spelling,
+    VoiceIntentType.SLEEP: _handle_sleep,
+    VoiceIntentType.WAKE: _handle_wake,
+    VoiceIntentType.PRESS_ENTER: _handle_press_enter,
+    VoiceIntentType.OUPS_NO_LEARN: _handle_oups_no_learn,
+    VoiceIntentType.SCRATCH_LAST: _handle_scratch_last,
+    VoiceIntentType.REVISE_COMMAND: _handle_revise_command,
+    VoiceIntentType.OPEN_CORRECTION: _handle_open_correction,
+    VoiceIntentType.OPEN_STUDIO: _handle_open_studio,
+    VoiceIntentType.CHOOSE_ALT: _handle_choose_alt,
+    VoiceIntentType.APPLY_CORRECTION: _handle_apply_correction,
+    VoiceIntentType.SELECT_TARGET: _handle_select_target,
+    VoiceIntentType.DICTATION: _handle_dictation,
+}
+
 
 
 def main() -> None:
