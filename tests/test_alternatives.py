@@ -9,7 +9,13 @@ Vérifie `stt/engine.py::build_alternatives` :
 
 from __future__ import annotations
 
-from phenix_voice.stt.engine import build_alternatives
+import numpy as np
+
+from phenix_voice.stt.engine import (
+    apply_decode_constraints,
+    build_alternatives,
+    select_beam_candidates,
+)
 
 
 def _fake_decode(vocab: dict[int, str]):
@@ -17,6 +23,26 @@ def _fake_decode(vocab: dict[int, str]):
         return " ".join(vocab[t] for t in seq)
 
     return decode
+
+
+def test_select_beam_candidates_dedoublonne_par_position():
+    runner = [(0, 20, 0.30), (0, 21, 0.60), (1, 22, 0.45), (2, 23, 0.10)]
+    assert select_beam_candidates(runner, 2) == [(0, 21, 0.60), (1, 22, 0.45)]
+
+
+def test_decode_constraints_masque_les_speciaux_sans_modifier_l_entree():
+    logits = np.zeros(10, dtype=np.float64)
+    logits[7] = 5.0  # eot
+    logits[8] = 4.0  # special
+    masked = apply_decode_constraints(logits, [], 0, 7)
+    assert masked[7] == 3.0 and masked[8] == -1e9
+    assert logits[7] == 5.0  # pureté : l'entrée n'est pas modifiée
+
+
+def test_decode_constraints_penalise_la_repetition_recente():
+    logits = np.array([0.5, 0.5, 0.5], dtype=np.float64)
+    masked = apply_decode_constraints(logits, [1, 1], 3, 2)
+    assert masked[1] < logits[1]
 
 
 def test_single_substitutions_first_then_pairs() -> None:

@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Callable
 import json
+import os
 from pathlib import Path
 import time
 import numpy as np
@@ -42,6 +43,7 @@ class TranscriptionResult:
     confidence: float = 1.0  # probabilité softmax moyenne des tokens générés
     encoder_ms: float = 0.0  # durée de l'étage encodeur seul (ms)
     decoder_ms: float = 0.0  # durée du décodage token par token (ms)
+    beam_ms: float = 0.0  # durée des hypothèses complètes forcées (issue #23-c)
     total_ms: float = 0.0  # durée totale de l'appel à transcribe (ms)
     audio_duration_s: float = 0.0  # durée réelle du segment d'entrée (s)
     bucket_frames: int = 0  # palier de trames utilisé (voir BUCKETS_FRAMES)
@@ -107,6 +109,35 @@ def build_alternatives(
             _try(seq)
 
     return alternatives
+
+
+def select_beam_candidates(
+    runner_up_candidates: list[tuple[int, int, float]], k: int = 2
+) -> list[tuple[int, int, float]]:
+    """Sélectionne les `k` seconds choix les plus probables, un par position (issue #23-c)."""
+    best_by_pos: dict[int, tuple[int, int, float]] = {}
+    for pos, tok, ratio in runner_up_candidates:
+        current = best_by_pos.get(pos)
+        if current is None or ratio > current[2]:
+            best_by_pos[pos] = (pos, tok, ratio)
+    return sorted(best_by_pos.values(), key=lambda c: c[2], reverse=True)[:k]
+
+
+def apply_decode_constraints(
+    logits: "np.ndarray", generated: list[int], step: int, eot_token: int
+) -> "np.ndarray":
+    """Masque les tokens spéciaux et applique la pénalité anti-boucle (pure, testable)."""
+    logits = logits.copy()
+    logits[eot_token + 1 :] = -1e9
+    if step == 0:
+        logits[eot_token] -= 2.0
+    if len(generated) >= 2:
+        for prev_tok in set(generated[-8:]):
+            if logits[prev_tok] > 0:
+                logits[prev_tok] /= 1.2
+            else:
+                logits[prev_tok] *= 1.2
+    return logits
 
 
 def _resolve_local_or_download(repo_id: str, filename: str) -> str:
@@ -347,6 +378,7 @@ class WhisperDirectMLEngine:
         # Quota de la fenêtre « Corriger ça » : grille 3×3 = 9 choix.
         num_alternatives: int = 9,
         language: str | None = None,
+        beam_alternatives: bool = False,
     ) -> TranscriptionResult:
         """Transcrit un segment audio 16 kHz mono float32 et génère également des alternatives proches.
 
@@ -359,9 +391,11 @@ class WhisperDirectMLEngine:
         :param max_new_tokens: nombre maximal de tokens générés.
         :param num_alternatives: quota d'alternatives de la fenêtre « Corriger ça ».
         :param language: langue du segment (``None`` = langue du moteur, ``"en"`` pour l'épellation).
+        :param beam_alternatives: génère 2 hypothèses complètes supplémentaires (optionnel, désactivé par défaut ; variable ``PHENIX_BEAM=1``).
         :return: ``TranscriptionResult`` — texte, alternatives, confiance et timings.
         """
         t_start = time.perf_counter()
+        beam_enabled = beam_alternatives or os.environ.get("PHENIX_BEAM", "0") == "1"
         audio = np.asarray(audio_pcm, dtype=np.float32).reshape(-1)
         audio_duration_s = len(audio) / 16000.0
         peak = float(np.max(np.abs(audio))) if len(audio) > 0 else 0.0
@@ -443,23 +477,16 @@ class WhisperDirectMLEngine:
 
         generated_tokens: list[int] = []
         token_probs: list[float] = []
+        # État KV unifié (les branches GPU/CPU remplissent les mêmes objets en place).
+        enc_kv = enc_kv_gpu if self.use_gpu_iobinding else enc_kv_cpu
+        dec_kv = dec_kv_gpu if self.use_gpu_iobinding else dec_kv_cpu
+        # Snapshots uniquement si le mode beam est demandé : zéro coût sinon.
+        beam_states: dict[int, dict] = {}
         # Stocker les meilleurs seconds choix (position, second_token_id, ratio_prob) pour générer les alternatives
         runner_up_candidates: list[tuple[int, int, float]] = []
 
         for step in range(max_new_tokens):
-            # Masquer les tokens spéciaux (> eot_token) sauf eot_token lui-même
-            logits[self.eot_token + 1 :] = -1e9
-            if step == 0:
-                # Éviter de terminer à vide au tout premier token si de la parole est présente
-                logits[self.eot_token] -= 2.0
-
-            # Pénalité anti-boucle sur les tokens déjà générés récemment
-            if len(generated_tokens) >= 2:
-                for prev_tok in set(generated_tokens[-8:]):
-                    if logits[prev_tok] > 0:
-                        logits[prev_tok] /= 1.2
-                    else:
-                        logits[prev_tok] *= 1.2
+            logits = apply_decode_constraints(logits, generated_tokens, step, self.eot_token)
 
             # Recherche ultra-rapide des 2 meilleurs tokens avant calcul des probabilités
             # (argpartition ≈ O(n), bien plus rapide qu'un tri complet sur le vocabulaire).
@@ -486,6 +513,8 @@ class WhisperDirectMLEngine:
                 runner_up_candidates.append(
                     (len(generated_tokens), second_tok, second_prob / max(best_prob, 1e-6))
                 )
+                if beam_enabled:
+                    beam_states[len(generated_tokens)] = dict(dec_kv)
 
             generated_tokens.append(best_tok)
             token_probs.append(best_prob)
@@ -538,12 +567,75 @@ class WhisperDirectMLEngine:
             num_alternatives,
         )
 
+        # Issue #23-c : hypothèses COMPLÈTES forcées à partir des meilleurs
+        # seconds choix. Optionnel (PHENIX_BEAM=1) : le chemin glouton habituel
+        # reste inchangé et aucune erreur ici ne peut casser la dictée.
+        beam_ms = 0.0
+        if beam_enabled and beam_states:
+            t_beam0 = time.perf_counter()
+
+            def _forced_step(token_id: int, kv: dict) -> tuple["np.ndarray", dict]:
+                next_ids = np.array([[token_id]], dtype=np.int64)
+                if self.use_gpu_iobinding:
+                    io_b = self.dec_past_session.io_binding()
+                    io_b.bind_cpu_input("input_ids", next_ids)
+                    for k, ov in enc_kv.items():
+                        io_b.bind_ortvalue_input(k, ov)
+                    for k, ov in kv.items():
+                        io_b.bind_ortvalue_input(k, ov)
+                    io_b.bind_output("logits", "cpu")
+                    for name in self.dec_past_out_names[1:]:
+                        io_b.bind_output(name, "dml", 0)
+                    self.dec_past_session.run_with_iobinding(io_b)
+                    outs = io_b.get_outputs()
+                    lg = outs[0].numpy()[0, -1, :].astype(np.float64)
+                    kv_next = {
+                        name.replace("present.", "past_key_values."): ov
+                        for name, ov in zip(self.dec_past_out_names[1:], outs[1:])
+                    }
+                else:
+                    res = self.dec_past_session.run(None, {"input_ids": next_ids, **enc_kv, **kv})
+                    lg = res[0][0, -1, :].astype(np.float64)
+                    kv_next = {
+                        name.replace("present.", "past_key_values."): val
+                        for name, val in zip(self.dec_past_out_names[1:], res[1:])
+                    }
+                return lg, kv_next
+
+            for pos, tok, _ratio in select_beam_candidates(runner_up_candidates, 2):
+                state = beam_states.get(pos)
+                if state is None:
+                    continue
+                try:
+                    tokens = list(generated_tokens[:pos]) + [tok]
+                    logits_b, kv_b = _forced_step(tok, state)
+                    for step in range(len(tokens), max_new_tokens):
+                        logits_b = apply_decode_constraints(logits_b, tokens, step, self.eot_token)
+                        nxt = int(np.argmax(logits_b))
+                        if nxt == self.eot_token:
+                            break
+                        tokens.append(nxt)
+                        logits_b, kv_b = _forced_step(nxt, kv_b)
+                    text = self.tokenizer.decode(tokens, skip_special_tokens=True).strip()
+                    if (
+                        text
+                        and text.casefold() != main_text.casefold()
+                        and text not in alternatives
+                    ):
+                        alternatives.insert(0, text)
+                except Exception:
+                    # Mode expérimental : on garde les alternatives gloutonnes.
+                    continue
+            alternatives = alternatives[:num_alternatives]
+            beam_ms = (time.perf_counter() - t_beam0) * 1000.0
+
         return TranscriptionResult(
             text=main_text,
             alternatives=alternatives,
             confidence=mean_conf,
             encoder_ms=encoder_ms,
             decoder_ms=decoder_ms,
+            beam_ms=beam_ms,
             total_ms=total_ms,
             audio_duration_s=audio_duration_s,
             bucket_frames=bucket_frames,
