@@ -61,9 +61,7 @@ def test_enriched_prompts_are_unique_and_complete() -> None:
     ids = [p.id for p in ENRICHED_PROMPTS]
     assert len(ids) == len(set(ids)), "ids de prompts en double"
     assert set(ids) >= {p.id for p in NATO_PROMPTS} | {p.id for p in CORPUS_PROMPTS}
-    assert [p.id for p in FULL_CORPUS_PROMPTS] == [
-        f"utt{i:04d}" for i in range(1, 385)
-    ]
+    assert [p.id for p in FULL_CORPUS_PROMPTS] == [f"utt{i:04d}" for i in range(1, 385)]
 
 
 def test_first_missing_index_starts_at_first_unrecorded_prompt() -> None:
@@ -94,9 +92,7 @@ def test_prev_button_goes_back_one_prompt() -> None:
     assert loaded == [4, 0]
 
 
-def test_replay_button_plays_the_recording_before_validation(
-    qapp, tmp_path, monkeypatch
-) -> None:
+def test_replay_button_plays_the_recording_before_validation(qapp, tmp_path, monkeypatch) -> None:
     """🔊 « Réécouter » : rejoue l'enregistrement avant de trancher valider/fourcher."""
     import numpy as np
 
@@ -189,9 +185,7 @@ def test_validation_auto_starts_the_next_recording_without_click(
         win.close()
 
 
-def test_open_studio_from_app_sleeps_dictation_and_wakes_on_close(
-    monkeypatch
-) -> None:
+def test_open_studio_from_app_sleeps_dictation_and_wakes_on_close(monkeypatch) -> None:
     """Accès depuis l'app (bouton 🎙️ / « Ouvrir le studio ») : veille dictée + réveil."""
     import phenix_voice.ui.calibration_studio as cs
     from phenix_voice.main import PhenixVoiceController
@@ -296,8 +290,6 @@ def test_stutter_command_detection() -> None:
 
 def _make_guided_window(qapp, tmp_path, monkeypatch):
     """Fenêtre de test : moteur GPU et flux audio réels neutralisés."""
-    import numpy as np
-
     from phenix_voice.ui import calibration_studio as cs
 
     monkeypatch.setattr(
@@ -354,9 +346,7 @@ def _simulate_segment(win, heard_text: str) -> None:
     win._stop_recording()
 
 
-def test_guided_auto_validates_good_match_without_any_click(
-    qapp, tmp_path, monkeypatch
-) -> None:
+def test_guided_auto_validates_good_match_without_any_click(qapp, tmp_path, monkeypatch) -> None:
     """Lecture guidée : transcription conforme -> validation + phrase suivante, 0 clic."""
     from PySide6.QtTest import QTest
 
@@ -383,9 +373,7 @@ def test_guided_auto_validates_good_match_without_any_click(
         win.close()
 
 
-def test_guided_retries_same_prompt_on_bad_match(
-    qapp, tmp_path, monkeypatch
-) -> None:
+def test_guided_retries_same_prompt_on_bad_match(qapp, tmp_path, monkeypatch) -> None:
     """Échec de vérification -> même phrase relue, audio abandonné (jamais de moyenne)."""
     from PySide6.QtTest import QTest
 
@@ -435,9 +423,7 @@ def test_guided_keeps_last_attempt_marked_review_after_three_failures(
         win.close()
 
 
-def test_guided_jai_fourche_rejects_the_last_validated_phrase(
-    qapp, tmp_path, monkeypatch
-) -> None:
+def test_guided_jai_fourche_rejects_the_last_validated_phrase(qapp, tmp_path, monkeypatch) -> None:
     """« J'ai fourché » dit après avancement -> rejette la PREMIÈRE phrase validée."""
     from PySide6.QtTest import QTest
 
@@ -459,9 +445,7 @@ def test_guided_jai_fourche_rejects_the_last_validated_phrase(
 
         # Retour sur N, entrée retirée du manifeste
         assert win.current_index == first, "il faut revenir sur la phrase rejetée"
-        assert not any(
-            e["id"] == win.prompts[first].id for e in win.recorded_entries
-        )
+        assert not any(e["id"] == win.prompts[first].id for e in win.recorded_entries)
     finally:
         QTest.qWait(900)
         if win._is_recording:
@@ -469,9 +453,7 @@ def test_guided_jai_fourche_rejects_the_last_validated_phrase(
         win.close()
 
 
-def test_guided_validation_preserves_existing_manifest_entries(
-    qapp, tmp_path, monkeypatch
-) -> None:
+def test_guided_validation_preserves_existing_manifest_entries(qapp, tmp_path, monkeypatch) -> None:
     """Les enregistrements déjà effectués (78 en conditions réelles) sont conservés."""
     import json
 
@@ -483,9 +465,7 @@ def test_guided_validation_preserves_existing_manifest_entries(
         {"id": "nato_alpha", "expected_text": "Alpha", "raw_wav": "x.wav"},
         {"id": "utt0001", "expected_text": "phrase un", "raw_wav": "y.wav"},
     ]
-    (calib / "manifest.json").write_text(
-        json.dumps({"samples": existing}), encoding="utf-8"
-    )
+    (calib / "manifest.json").write_text(json.dumps({"samples": existing}), encoding="utf-8")
 
     win = _make_guided_window(qapp, tmp_path, monkeypatch)
     try:

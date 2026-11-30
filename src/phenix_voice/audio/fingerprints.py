@@ -150,9 +150,7 @@ class AcousticCommandProtector:
                 continue
             with wave.open(str(wav_path), "rb") as wf:
                 pcm = (
-                    np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(
-                        np.float32
-                    )
+                    np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32)
                     / 32768.0
                 )
             vad.reset_states()

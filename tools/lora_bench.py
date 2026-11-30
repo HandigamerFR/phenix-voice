@@ -66,7 +66,9 @@ def main() -> int:
     if not torch.cuda.is_available():
         print("RESULTAT: ECHEC - pas de GPU ROCm")
         return 1
-    print(f"GPU: {torch.cuda.get_device_name(0)} | VRAM {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} Go | bf16={torch.cuda.is_bf16_supported()}")
+    print(
+        f"GPU: {torch.cuda.get_device_name(0)} | VRAM {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} Go | bf16={torch.cuda.is_bf16_supported()}"
+    )
 
     from peft import LoraConfig, get_peft_model
     from transformers import WhisperForConditionalGeneration
@@ -74,7 +76,9 @@ def main() -> int:
     print(f"chargement {MODEL_ID} (telechargement ~1,6 Go la 1re fois) ...")
     t0 = time.perf_counter()
     model = WhisperForConditionalGeneration.from_pretrained(MODEL_ID)
-    print(f"  charge en {time.perf_counter() - t0:.0f} s | params totaux {sum(p.numel() for p in model.parameters()):,}")
+    print(
+        f"  charge en {time.perf_counter() - t0:.0f} s | params totaux {sum(p.numel() for p in model.parameters()):,}"
+    )
 
     cfg = LoraConfig(
         r=16,
@@ -130,7 +134,9 @@ def main() -> int:
                 _enc.config.max_source_positions, _enc.embed_positions.num_embeddings = saved
 
         _enc.forward = _enc_forward
-        print(f"  patch variable-length actif : {args.frames} trames ({args.frames // 100:g} s) au lieu de 3000")
+        print(
+            f"  patch variable-length actif : {args.frames} trames ({args.frames // 100:g} s) au lieu de 3000"
+        )
 
     if args.bf16_weights:
         # Poids gelés en bf16 (les adaptateurs LoRA restent fp32 pour AdamW).
@@ -178,18 +184,28 @@ def main() -> int:
         loss, grad_norm = one_step()
         torch.cuda.synchronize()
         times.append(time.perf_counter() - t0)
-        print(f"  step {i + 1}/{args.steps}: perte {loss:.4f} | norme grad {grad_norm:.3f} | {times[-1]:.2f} s")
+        print(
+            f"  step {i + 1}/{args.steps}: perte {loss:.4f} | norme grad {grad_norm:.3f} | {times[-1]:.2f} s"
+        )
 
     avg = sum(times) / len(times)
     peak = torch.cuda.max_memory_allocated() / 1e9
     reserved = torch.cuda.max_memory_reserved() / 1e9
     free_b, total_b = torch.cuda.mem_get_info()
     print()
-    print(f"adaptateurs entraînables : {n_train:,} params ({n_train / sum(p.numel() for p in model.parameters()):.2%} du modèle, gelé sinon)")
-    print(f"temps/step moyen         : {avg:.2f} s (x{args.steps}, batch {args.batch} x {args.frames // 100:g} s)")
+    print(
+        f"adaptateurs entraînables : {n_train:,} params ({n_train / sum(p.numel() for p in model.parameters()):.2%} du modèle, gelé sinon)"
+    )
+    print(
+        f"temps/step moyen         : {avg:.2f} s (x{args.steps}, batch {args.batch} x {args.frames // 100:g} s)"
+    )
     print(f"pic mémoire (allocateur) : {peak:.2f} Go reserve {reserved:.2f} Go")
-    print(f"mémoire pilote           : {total_b / 1e9:.1f} Go total, {(total_b - free_b) / 1e9:.1f} Go occupés, {free_b / 1e9:.1f} Go libres")
-    print(f"debit                    : ~{args.batch * 3600 / avg:.0f} segments/heure ({args.batch} x 3600/{avg:.2f})")
+    print(
+        f"mémoire pilote           : {total_b / 1e9:.1f} Go total, {(total_b - free_b) / 1e9:.1f} Go occupés, {free_b / 1e9:.1f} Go libres"
+    )
+    print(
+        f"debit                    : ~{args.batch * 3600 / avg:.0f} segments/heure ({args.batch} x 3600/{avg:.2f})"
+    )
     print("RESULTAT: OK - pas LoRA reel execute sur GPU ROCm")
     return 0
 

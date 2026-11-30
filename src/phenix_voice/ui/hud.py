@@ -143,9 +143,7 @@ class CorrectionWindow(QWidget):
         self._positioned_once = False
 
         self.setWindowTitle("Phénix Voice — Correction")
-        self.setWindowFlags(
-            Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint
-        )
+        self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         # Ouvrir la fenêtre ne vole pas le focus de l'utilisateur ; un clic dans
         # le champ suffit pour saisir du texte (focus restauré avant injection).
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
@@ -305,9 +303,7 @@ class CorrectionWindow(QWidget):
 
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
-    def open_panel(
-        self, target_text: str, alternatives: list[str], learn_enabled: bool
-    ) -> None:
+    def open_panel(self, target_text: str, alternatives: list[str], learn_enabled: bool) -> None:
         """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
         count = sum(1 for a in alternatives if a and a.strip())
@@ -474,9 +470,7 @@ class SpellingWindow(QWidget):
         self._positioned_once = False
 
         self.setWindowTitle("Phénix Voice — Épellation")
-        self.setWindowFlags(
-            Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint
-        )
+        self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         # Ouvrir la fenêtre ne vole pas le focus de l'utilisateur (dictée continue).
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setMinimumWidth(720)
@@ -1080,9 +1074,7 @@ class PhenixHUD(QWidget):
         """Change l'état visuel du badge microphone (thread-safe via signal Qt)."""
         self.signals.state_changed.emit(state.value)
 
-    def set_transcript(
-        self, text: str, latency_ms: float, alternatives_info: str = ""
-    ) -> None:
+    def set_transcript(self, text: str, latency_ms: float, alternatives_info: str = "") -> None:
         """Affiche la dernière transcription et sa latence GPU dans la barre HUD (thread-safe)."""
         self.signals.transcript_ready.emit(text, latency_ms, alternatives_info)
 
@@ -1096,18 +1088,14 @@ class PhenixHUD(QWidget):
         """Demande la fermeture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_closed.emit()
 
-    def set_correction_edit_text(
-        self, text: str, cursor: int | None = None
-    ) -> None:
+    def set_correction_edit_text(self, text: str, cursor: int | None = None) -> None:
         """Met à jour le champ de correction avec une proposition dictée (sans l'appliquer).
 
         `cursor` : position du curseur après réécriture ; `None` (défaut) =
         conserver la position actuelle du champ — une édition humaine en cours
         n'est jamais déplacée par une resynchronisation.
         """
-        self.signals.correction_edit_text_set.emit(
-            text, -1 if cursor is None else cursor
-        )
+        self.signals.correction_edit_text_set.emit(text, -1 if cursor is None else cursor)
 
     def show_spelling_window(self, prefill: str, from_correction: bool) -> None:
         """Ouvre la fenêtre d'épellation (pré-remplie depuis la correction, ou vide)."""
@@ -1199,9 +1187,7 @@ class PhenixHUD(QWidget):
         ):
             self.transcript_label.setText(default_hint)
 
-    def _apply_transcript_slot(
-        self, text: str, latency_ms: float, alt_info: str
-    ) -> None:
+    def _apply_transcript_slot(self, text: str, latency_ms: float, alt_info: str) -> None:
         """Slot GUI : affiche le texte transcrit (tronqué à 110 car.) et la latence en millisecondes."""
         if latency_ms > 0:
             self.latency_label.setText(f"⚡ {latency_ms:.0f} ms · AMD DirectML FP16")
@@ -1222,9 +1208,7 @@ class PhenixHUD(QWidget):
             self.symbol_frame.setVisible(False)
         self.correction_window.open_panel(target_text, alternatives, learn_enabled)
         # Curseur de référence (fin de proposition) pour le thread STT
-        self._correction_cursor_pos = (
-            self.correction_window.correction_edit.cursorPosition()
-        )
+        self._correction_cursor_pos = self.correction_window.correction_edit.cursorPosition()
 
     def _apply_close_correction_slot(self) -> None:
         """Slot GUI : ferme `CorrectionWindow` et réinitialise le curseur mémorisé."""
@@ -1328,9 +1312,7 @@ class PhenixHUD(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Démarre le déplacement manuel de la barre HUD par glisser-déposer (clic gauche)."""
         if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_offset = (
-                event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            )
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         """Déplace la barre HUD tant que le bouton gauche de la souris est maintenu."""

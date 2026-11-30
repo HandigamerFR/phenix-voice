@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
@@ -83,11 +82,7 @@ def _fix_reshape_constants(model: onnx.ModelProto) -> int:
 def _find_positions_add(model: onnx.ModelProto):
     """Retourne (noeud Add, index de l'entree positions, nom positions)."""
     g = model.graph
-    pos_names = {
-        i.name
-        for i in g.initializer
-        if "embed_positions" in i.name.lower()
-    }
+    pos_names = {i.name for i in g.initializer if "embed_positions" in i.name.lower()}
     if not pos_names:
         # Repli : initialiser 2D de forme [1500, 1280] (poids de positions)
         for i in g.initializer:

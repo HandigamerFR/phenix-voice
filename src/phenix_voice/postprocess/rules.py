@@ -141,9 +141,7 @@ DEFAULT_LEARNED_COMMAND_ALIASES: dict[str, str] = {
 class PhoneticRuleEngine:
     """Gère et applique les règles déterministes A -> B propres à la diction de l'utilisateur."""
 
-    def __init__(
-        self, rules_path: str | Path = "user_data/learned_rules.json"
-    ) -> None:
+    def __init__(self, rules_path: str | Path = "user_data/learned_rules.json") -> None:
         """Sème les règles par défaut puis recharge celles apprises (`rules_path`)."""
         self.rules_path = Path(rules_path)
         self.utterance_rules: dict[str, str] = dict(DEFAULT_LEARNED_COMMAND_ALIASES)

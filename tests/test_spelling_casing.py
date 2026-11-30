@@ -68,8 +68,8 @@ def test_stt_alternatives_are_checked_too() -> None:
 def test_one_shot_casing_consumed_by_next_letters_only() -> None:
     state = SpellingCasingState()
     state.apply_command(CASING_UPPER_NEXT)
-    assert state.apply_to_text("ab") == "AB"   # consommée : la lettre suivante est en majuscule
-    assert state.apply_to_text("cd") == "cd"   # puis retour au normal
+    assert state.apply_to_text("ab") == "AB"  # consommée : la lettre suivante est en majuscule
+    assert state.apply_to_text("cd") == "cd"  # puis retour au normal
     # Un espace/chiffre ne consomme pas la commande ponctuelle
     state.apply_command(CASING_UPPER_NEXT)
     assert state.apply_to_text(" ") == " "
@@ -89,15 +89,15 @@ def test_one_shot_overrides_sticky_then_sticky_resumes() -> None:
     state = SpellingCasingState()
     state.apply_command(CASING_UPPER_ALL)
     state.apply_command(CASING_LOWER_NEXT)
-    assert state.apply_to_text("AB") == "ab"   # ponctuel prime…
-    assert state.apply_to_text("CD") == "CD"   # …puis le mode persistant reprend
+    assert state.apply_to_text("AB") == "ab"  # ponctuel prime…
+    assert state.apply_to_text("CD") == "CD"  # …puis le mode persistant reprend
 
 
 def test_sticky_command_clears_pending_one_shot() -> None:
     state = SpellingCasingState()
     state.apply_command(CASING_LOWER_NEXT)
     state.apply_command(CASING_UPPER_ALL)
-    assert state.apply_to_text("ab") == "AB"   # plus de minuscule en attente
+    assert state.apply_to_text("ab") == "AB"  # plus de minuscule en attente
 
 
 def test_accents_follow_casing() -> None:

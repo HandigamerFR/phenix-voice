@@ -54,8 +54,14 @@ def test_quota_nine_respected() -> None:
         (3, 23, 0.2),
     ]
     vocab = {
-        10: "a", 11: "b", 12: "c", 13: "d",
-        20: "w", 21: "x", 22: "y", 23: "z",
+        10: "a",
+        11: "b",
+        12: "c",
+        13: "d",
+        20: "w",
+        21: "x",
+        22: "y",
+        23: "z",
     }
     alts = build_alternatives(tokens, runner, _fake_decode(vocab), "a b c d", 9)
     assert len(alts) <= 9, f"quota dépassé : {len(alts)}"

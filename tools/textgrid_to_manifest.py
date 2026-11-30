@@ -59,9 +59,7 @@ def parse_textgrid_words(path: Path) -> list[tuple[float, float, str]]:
     if 'name = "words"' not in words_tier:
         words_tier = content  # format inattendu : on garde tout (meilleur que rien)
     return [
-        (float(a), float(b), t.strip())
-        for a, b, t in _WORD_RE.findall(words_tier)
-        if t.strip()
+        (float(a), float(b), t.strip()) for a, b, t in _WORD_RE.findall(words_tier) if t.strip()
     ]
 
 
@@ -115,15 +113,31 @@ def main() -> int:
     """Parcourt les TextGrid, recoupe/découpe l'audio et écrit le manifeste JSONL."""
     ap = argparse.ArgumentParser(description="TextGrid MFA -> manifeste LoRA JSONL")
     ap.add_argument("--speaker", default="camille")
-    ap.add_argument("--max-seconds", type=float, default=9.5,
-                    help="durée max d'un segment (au-dela : découpe aux mots)")
-    ap.add_argument("--min-speech-ratio", type=float, default=0.45,
-                    help="part minimale du temps occupée par les mots")
-    ap.add_argument("--margin", type=float, default=0.1,
-                    help="marge avant/apres la premiere/derniere parole (s)")
+    ap.add_argument(
+        "--max-seconds",
+        type=float,
+        default=9.5,
+        help="durée max d'un segment (au-dela : découpe aux mots)",
+    )
+    ap.add_argument(
+        "--min-speech-ratio",
+        type=float,
+        default=0.45,
+        help="part minimale du temps occupée par les mots",
+    )
+    ap.add_argument(
+        "--margin",
+        type=float,
+        default=0.1,
+        help="marge avant/apres la premiere/derniere parole (s)",
+    )
     ap.add_argument("--out", type=Path, default=ROOT / "corpus" / "lora_manifest.jsonl")
-    ap.add_argument("--audio-out", type=Path, default=ROOT / "corpus" / "lora_segments",
-                    help="dossier des WAV recoupés")
+    ap.add_argument(
+        "--audio-out",
+        type=Path,
+        default=ROOT / "corpus" / "lora_segments",
+        help="dossier des WAV recoupés",
+    )
     args = ap.parse_args()
 
     aligned_dir = ALIGNED_ROOT / args.speaker
@@ -195,20 +209,18 @@ def main() -> int:
                 text = ref_text
             elif len(ref_words) == len(words):
                 start = words.index(chunk[0])
-                text = " ".join(ref_words[start: start + len(chunk)])
+                text = " ".join(ref_words[start : start + len(chunk)])
             else:
                 text = " ".join(w[2] for w in chunk)
             if not text.strip():
                 continue
 
-            seg_audio = audio[int(cs0 * sr): int(ce1 * sr)]
+            seg_audio = audio[int(cs0 * sr) : int(ce1 * sr)]
             if seg_audio.size < int(0.3 * sr):
                 continue
 
             needs_trim = cs0 > 0.01 or ce1 < total_s - 0.01
-            out_wav = args.audio_out / (
-                f"{sid}.wav" if len(chunks) == 1 else f"{sid}_c{i + 1}.wav"
-            )
+            out_wav = args.audio_out / (f"{sid}.wav" if len(chunks) == 1 else f"{sid}_c{i + 1}.wav")
             if needs_trim or len(chunks) > 1:
                 write_wav_mono(out_wav, seg_audio, sr)  # recoupe reel
                 if len(chunks) == 1:

@@ -32,21 +32,23 @@ class VoiceIntentType(str, Enum):
     """Type d'intention détecté après transcription et application des règles A->B."""
 
     DICTATION = "dictation"
-    WAKE = "wake"                    # « Phénix écoute »
-    SLEEP = "sleep"                  # « Phénix repos »
-    MUTE_MIC = "mute_mic"            # « Couper Phénix », « Éteindre Phénix »
-    SCRATCH_LAST = "scratch"         # « Effacer ça », « Rayez ça »
-    OUPS_NO_LEARN = "oups"           # « Annuler sans apprendre » (jette l'audio, ne pollue pas le profil)
-    OPEN_CORRECTION = "correct"      # « Corriger ça », « Corriger [mot] »
-    OPEN_STUDIO = "open_studio"      # « Ouvrir le studio » (étalonnage / corpus)
-    CHOOSE_ALT = "choose_alt"        # « Choisir un / deux / trois »
+    WAKE = "wake"  # « Phénix écoute »
+    SLEEP = "sleep"  # « Phénix repos »
+    MUTE_MIC = "mute_mic"  # « Couper Phénix », « Éteindre Phénix »
+    SCRATCH_LAST = "scratch"  # « Effacer ça », « Rayez ça »
+    OUPS_NO_LEARN = "oups"  # « Annuler sans apprendre » (jette l'audio, ne pollue pas le profil)
+    OPEN_CORRECTION = "correct"  # « Corriger ça », « Corriger [mot] »
+    OPEN_STUDIO = "open_studio"  # « Ouvrir le studio » (étalonnage / corpus)
+    CHOOSE_ALT = "choose_alt"  # « Choisir un / deux / trois »
     SELECT_TARGET = "select_target"  # « Sélectionner [mot] »
-    PRESS_ENTER = "press_enter"      # « Presser Entrée »
-    SHOW_HELP = "show_help"          # « Que puis-je dire ? » (liste des commandes disponibles)
-    APPLY_CORRECTION = "apply_corr"  # « Valider la correction » (applique le texte du champ de correction)
-    ENTER_SPELLING = "enter_spell"   # « Mode épellation » (alphabet radio international)
-    EXIT_SPELLING = "exit_spell"     # « Fin épellation » / « Mode dictée »
-    REVISE_COMMAND = "revise_cmd"    # « C'était une commande » (annule le texte écrit à tort)
+    PRESS_ENTER = "press_enter"  # « Presser Entrée »
+    SHOW_HELP = "show_help"  # « Que puis-je dire ? » (liste des commandes disponibles)
+    APPLY_CORRECTION = (
+        "apply_corr"  # « Valider la correction » (applique le texte du champ de correction)
+    )
+    ENTER_SPELLING = "enter_spell"  # « Mode épellation » (alphabet radio international)
+    EXIT_SPELLING = "exit_spell"  # « Fin épellation » / « Mode dictée »
+    REVISE_COMMAND = "revise_cmd"  # « C'était une commande » (annule le texte écrit à tort)
 
 
 @dataclass
@@ -258,6 +260,7 @@ for _word, _value in (
 # Ces index ne servent qu'au matching dans `process()` ; ils ne sont ni affichés ni
 # enregistrés sur disque.
 
+
 def _index_set(entries: Iterable[str]) -> set[str]:
     """Dérive en mémoire l'ensemble de toutes les variantes normalisées d'une table de commandes."""
     return {variant for entry in entries for variant in command_keys(entry)}
@@ -317,6 +320,7 @@ def is_phenix_command(text: str) -> bool:
     dictée ou un ancien motif Dragon (« Au repos ») renvoie False.
     """
     return any(key in _ALL_COMMAND_KEYS for key in command_keys(text))
+
 
 # Remplacements de ponctuation dictée et équivalences phonétiques dysarthriques
 SPOKEN_PUNCTUATION_RULES: list[tuple[re.Pattern[str], str]] = [
@@ -420,7 +424,11 @@ NATO_ALPHABET: dict[str, str] = {
     "zoulou": "z",
 }
 NATO_SPACE_TOKENS: set[str] = {"espace", "space"}
-NATO_EMPTY_TOKENS: set[str] = {"trait d'union", "tiret", "moins"}  # symboles simples éventuels (optionnel)
+NATO_EMPTY_TOKENS: set[str] = {
+    "trait d'union",
+    "tiret",
+    "moins",
+}  # symboles simples éventuels (optionnel)
 
 
 def _edit_distance_at_most_one(a: str, b: str) -> bool:
@@ -674,11 +682,11 @@ def spelling_from_result(
 # explicitement listées et acceptées à l'écoute — aucune dépendance à
 # l'orthographe que le STT aura écrite (« Majuscule » ≡ « Majuscules »).
 
-CASING_UPPER_NEXT = "upper_next"   # « Majuscule »       → prochaine lettre
-CASING_LOWER_NEXT = "lower_next"   # « Minuscule »       → prochaine lettre
-CASING_UPPER_ALL = "upper_all"     # « Tout en majuscules » → toutes les suivantes
-CASING_LOWER_ALL = "lower_all"     # « Tout en minuscules » → toutes les suivantes
-CASING_RESET = "reset"             # « Fin majuscules »  → retour au normal
+CASING_UPPER_NEXT = "upper_next"  # « Majuscule »       → prochaine lettre
+CASING_LOWER_NEXT = "lower_next"  # « Minuscule »       → prochaine lettre
+CASING_UPPER_ALL = "upper_all"  # « Tout en majuscules » → toutes les suivantes
+CASING_LOWER_ALL = "lower_all"  # « Tout en minuscules » → toutes les suivantes
+CASING_RESET = "reset"  # « Fin majuscules »  → retour au normal
 
 _CASING_COMMANDS: dict[str, str] = {
     "majuscule": CASING_UPPER_NEXT,
@@ -705,9 +713,7 @@ def _normalize_casing_utterance(raw: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def spelling_casing_command(
-    raw_text: str, alternatives: Iterable[str] | None = None
-) -> str | None:
+def spelling_casing_command(raw_text: str, alternatives: Iterable[str] | None = None) -> str | None:
     """Détecte une commande de casse DITE en mode épellation.
 
     Retourne `CASING_UPPER_NEXT` / `CASING_LOWER_NEXT` (prochaine lettre),
@@ -912,9 +918,7 @@ class HybridPunctuationProcessor:
         # Le dictionnaire 100 % déterministe est désactivé par défaut (l'Arbitre de Plausibilité
         # gère la désambiguïsation contextuelle en amont). Il reste activable en option.
         mapped = (
-            self.rule_engine.apply(raw_text)
-            if self.enable_strict_dictionary
-            else raw_text.strip()
+            self.rule_engine.apply(raw_text) if self.enable_strict_dictionary else raw_text.strip()
         )
         norm = normalize_key(mapped)
         # Formes tolérées de l'énoncé pour le matching des commandes (en mémoire) :
@@ -943,9 +947,7 @@ class HybridPunctuationProcessor:
 
         # 2. En mode veille vocale (« Phénix repos »), seules quelques commandes de contrôle restent actives
         if is_sleeping:
-            if _hit(WAKE_KEYS) or any(
-                v.endswith(w) for v in ckey for w in WAKE_KEYS
-            ):
+            if _hit(WAKE_KEYS) or any(v.endswith(w) for v in ckey for w in WAKE_KEYS):
                 return ProcessedUtterance(
                     intent=VoiceIntentType.WAKE, raw_text=raw_text, mapped_text=mapped
                 )
@@ -1057,9 +1059,7 @@ class HybridPunctuationProcessor:
             )
 
         # Commandes paramétrées : « Sélectionner [mot] » / « Corriger [mot] »
-        m_sel = re.match(
-            r"^(?:sélectionner|sélectionne|selectionner)\s+(.+)$", norm, re.IGNORECASE
-        )
+        m_sel = re.match(r"^(?:sélectionner|sélectionne|selectionner)\s+(.+)$", norm, re.IGNORECASE)
         if m_sel:
             return ProcessedUtterance(
                 intent=VoiceIntentType.SELECT_TARGET,
@@ -1080,9 +1080,7 @@ class HybridPunctuationProcessor:
         # 5. Mise en forme du texte dicté et ponctuation hybride
         # (cœur partagé avec `format_alternatives` : mêmes règles pour les
         # choix de la fenêtre « Corriger ça » — voir `_format_core`).
-        text, variant_text, substitution = self.format_dictation(
-            mapped, previous_text
-        )
+        text, variant_text, substitution = self.format_dictation(mapped, previous_text)
 
         return ProcessedUtterance(
             intent=VoiceIntentType.DICTATION,

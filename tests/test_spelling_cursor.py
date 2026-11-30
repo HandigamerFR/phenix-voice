@@ -73,9 +73,9 @@ def test_append_text_never_reenters_the_text_changed_callback(qapp) -> None:
     win = SpellingWindow(on_text_changed=seen.append)
     win.set_text("abc", cursor=1)
     win.append_text("X")
-    assert seen == []            # programme : aucun rappel
+    assert seen == []  # programme : aucun rappel
     assert win.spell_edit.text() == "aXbc"
-    win.spell_edit.insert("Y")   # « humain » (hors drapeau programmatic)
+    win.spell_edit.insert("Y")  # « humain » (hors drapeau programmatic)
     assert seen == ["aXYbc"]
 
 
@@ -85,8 +85,8 @@ def test_correction_mode_keeps_both_fields_in_sync_without_clobbering(qapp) -> N
     seen: list[str] = []
     win = SpellingWindow(on_text_changed=seen.append)
     win.open_window("mot", from_correction=True)
-    win.spell_edit.insert(" x")   # saisie humaine
-    assert seen == ["mot x"]      # le drapeau n'a pas bouclé, le texte humain est là
+    win.spell_edit.insert(" x")  # saisie humaine
+    assert seen == ["mot x"]  # le drapeau n'a pas bouclé, le texte humain est là
     assert win.spell_edit.text() == "mot x"
 
 
@@ -103,8 +103,8 @@ def test_insert_chunk_at_cursor_keeps_a_manual_trailing_space() -> None:
 
 
 def test_insert_chunk_at_cursor_clamps_out_of_range_positions() -> None:
-    assert insert_chunk_at_cursor("mot", "X", 99) == ("motX", 4)   # fin
-    assert insert_chunk_at_cursor("mot", "X", -5) == ("Xmot", 1)   # tête
+    assert insert_chunk_at_cursor("mot", "X", 99) == ("motX", 4)  # fin
+    assert insert_chunk_at_cursor("mot", "X", -5) == ("Xmot", 1)  # tête
     assert insert_chunk_at_cursor("", "mot", 0) == ("mot", 3)
 
 
@@ -131,16 +131,16 @@ def _make_hud() -> PhenixHUD:
 def test_active_insert_position_follows_the_spelling_cursor(qapp) -> None:
     hud = _make_hud()
     hud.show_spelling_window("bonjour", from_correction=True)
-    assert hud.active_insert_position() == 7        # fin du pré-rempli (7 lettres)
+    assert hud.active_insert_position() == 7  # fin du pré-rempli (7 lettres)
     hud.spelling_window.spell_edit.setCursorPosition(3)
-    assert hud.active_insert_position() == 3        # curseur cliqué
+    assert hud.active_insert_position() == 3  # curseur cliqué
     # Réécriture du flux correction avec restauration explicite du curseur
     hud.set_spelling_text("bonjour!", cursor=4)
     assert hud.spelling_window.spell_edit.text() == "bonjour!"
     assert hud.spelling_window.spell_edit.cursorPosition() == 4
     assert hud.active_insert_position() == 4
     hud.hide_spelling_window()
-    assert hud.active_insert_position() == 0        # épellation fermée → champ correction
+    assert hud.active_insert_position() == 0  # épellation fermée → champ correction
 
 
 def test_active_insert_position_falls_back_to_the_correction_field(qapp) -> None:
@@ -191,7 +191,7 @@ def test_manual_trailing_space_survives_the_next_breath() -> None:
     PhenixVoiceController.set_spelling_text_from_ui(fake, "mot ")
     # …plus aucun .strip() destructeur : l'espace est la source de vérité…
     assert fake._pending_correction_text == "mot "
-    assert fake.hud.correction == [("mot ", None)]   # miroir champ correction aussi
+    assert fake.hud.correction == [("mot ", None)]  # miroir champ correction aussi
     # …et le souffle suivant s'insère APRÈS cet espace.
     assert insert_chunk_at_cursor(fake._pending_correction_text, "x", 4) == (
         "mot x",
@@ -208,7 +208,7 @@ def test_manual_space_in_the_correction_field_is_not_stripped() -> None:
     )
     PhenixVoiceController.set_pending_correction_text(fake, "mot ")
     assert fake._pending_correction_text == "mot "
-    assert fake.hud.spelling == [("mot ", None)]     # miroir épellation synchronisé
+    assert fake.hud.spelling == [("mot ", None)]  # miroir épellation synchronisé
 
 
 def test_enter_spelling_mode_prefill_keeps_manual_spaces() -> None:
@@ -223,7 +223,7 @@ def test_enter_spelling_mode_prefill_keeps_manual_spaces() -> None:
         injection_logger=SimpleNamespace(log_action=lambda *_a, **_k: None),
     )
     PhenixVoiceController.enter_spelling_mode(fake)
-    assert hud.showed == [("mot ", True)]            # pas de .strip() sur le pré-rempli
+    assert hud.showed == [("mot ", True)]  # pas de .strip() sur le pré-rempli
     assert fake._pending_correction_text == "mot "
     assert fake._spelling_from_correction is True
 
@@ -239,7 +239,7 @@ def test_click_on_the_correction_field_while_spelling_is_open_is_not_ignored(
     hud = _make_hud()
     hud.show_correction_panel("mot", ["mot 2"], learn_enabled=True)
     hud.show_spelling_window("mot", from_correction=True)
-    assert hud.active_insert_position() == 3        # curseur en fin, avant clic
+    assert hud.active_insert_position() == 3  # curseur en fin, avant clic
     # Clic en tête du champ correction (x=1 px → 1re frontière de caractère)
     QTest.mouseClick(
         hud.correction_window.correction_edit,
@@ -247,7 +247,7 @@ def test_click_on_the_correction_field_while_spelling_is_open_is_not_ignored(
         pos=QPoint(1, 5),
     )
     clicked = hud.correction_window.correction_edit.cursorPosition()
-    assert clicked == 0                             # le clic est bien tombé dedans
+    assert clicked == 0  # le clic est bien tombé dedans
     assert hud.active_insert_position() == clicked  # …et n'est plus ignoré
 
 
@@ -255,18 +255,16 @@ def test_click_on_spell_edit_drives_the_next_insertion(qapp) -> None:
     hud = _make_hud()
     hud.show_correction_panel("mot", ["mot 2"], learn_enabled=True)
     hud.show_spelling_window("mot", from_correction=True)
-    assert hud.active_insert_position() == 3        # fin du pré-rempli
+    assert hud.active_insert_position() == 3  # fin du pré-rempli
     QTest.mouseClick(
         hud.spelling_window.spell_edit,
         Qt.MouseButton.LeftButton,
         pos=QPoint(1, 10),
     )
     assert hud.spelling_window.spell_edit.cursorPosition() == 0
-    assert hud.active_insert_position() == 0        # position partagée cohérente
+    assert hud.active_insert_position() == 0  # position partagée cohérente
     # Le prochain chunk s'insère BIEN à la position cliquée (pas en fin)
-    text, cursor = insert_chunk_at_cursor(
-        "mot", "X", hud.active_insert_position()
-    )
+    text, cursor = insert_chunk_at_cursor("mot", "X", hud.active_insert_position())
     assert text == "Xmot"
     assert cursor == 1
 
@@ -280,7 +278,7 @@ def test_click_on_spell_edit_emits_edit_field_clicked(qapp) -> None:
         Qt.MouseButton.LeftButton,
         pos=QPoint(1, 10),
     )
-    assert spy.count() == 1                         # un seul log par clic
+    assert spy.count() == 1  # un seul log par clic
     assert list(spy.at(0)) == [
         "epellation",
         hud.spelling_window.spell_edit.cursorPosition(),
@@ -310,5 +308,5 @@ def test_spell_edit_is_the_first_widget_and_tall_enough(qapp) -> None:
     assert layout is not None
     first_item = layout.itemAt(0)
     assert first_item is not None
-    assert first_item.widget() is win.spell_edit     # indice 0 = le champ
+    assert first_item.widget() is win.spell_edit  # indice 0 = le champ
     assert win.spell_edit.minimumHeight() >= 60

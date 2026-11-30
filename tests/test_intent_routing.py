@@ -24,6 +24,7 @@ def make_ctrl(**overrides):
     def record(name):
         def fn(*args, **kwargs):
             calls.append((name, {"args": args, "kwargs": kwargs}))
+
         return fn
 
     ctrl = SimpleNamespace(
@@ -58,8 +59,15 @@ def make_result(text="Bonjour"):
 
 def make_processed(intent, **overrides):
     """Utterance traitée minimale."""
-    base = dict(intent=intent, text_to_inject="", target_arg="", choice_index=0,
-                symbol_choices=None, symbol_char="", symbol_form="")
+    base = dict(
+        intent=intent,
+        text_to_inject="",
+        target_arg="",
+        choice_index=0,
+        symbol_choices=None,
+        symbol_char="",
+        symbol_form="",
+    )
     base.update(overrides)
     return SimpleNamespace(**base)
 
@@ -72,11 +80,11 @@ def test_table_couvre_toutes_les_intentions():
 
 def test_dispatch_mute():
     ctrl = make_ctrl()
-    assert dispatch_intent(ctrl, make_processed(VoiceIntentType.MUTE_MIC),
-                           make_result(), None, None) is True
-    assert [name for name, _ in ctrl.calls] == [
-        "mute", "command_executed", "clear_segment_context"
-    ]
+    assert (
+        dispatch_intent(ctrl, make_processed(VoiceIntentType.MUTE_MIC), make_result(), None, None)
+        is True
+    )
+    assert [name for name, _ in ctrl.calls] == ["mute", "command_executed", "clear_segment_context"]
 
 
 def test_dispatch_sleep_puis_wake():
@@ -84,35 +92,51 @@ def test_dispatch_sleep_puis_wake():
     dispatch_intent(ctrl, make_processed(VoiceIntentType.SLEEP), make_result(), None, None)
     assert ctrl.is_sleeping is True
     assert [name for name, _ in ctrl.calls] == [
-        "exit_spelling", "set_state", "sleep_state_changed",
-        "command_executed", "clear_segment_context",
+        "exit_spelling",
+        "set_state",
+        "sleep_state_changed",
+        "command_executed",
+        "clear_segment_context",
     ]
 
     ctrl.calls.clear()
     dispatch_intent(ctrl, make_processed(VoiceIntentType.WAKE), make_result(), None, None)
     assert ctrl.is_sleeping is False
     assert "reset_context" in [name for name, _ in ctrl.calls]
-    assert ("set_transcript", {"args": ("Écoute reprise — Parlez librement", 12.0), "kwargs": {}}) in ctrl.calls
+    assert (
+        "set_transcript",
+        {"args": ("Écoute reprise — Parlez librement", 12.0), "kwargs": {}},
+    ) in ctrl.calls
 
 
 def test_spelling_mode_ignore_une_commande_non_autorisee():
     """En épellation, « Ouvrir le studio » est journalisé puis ignoré sans effet de bord."""
     ctrl = make_ctrl(_spelling_mode=True)
-    assert dispatch_intent(ctrl, make_processed(VoiceIntentType.OPEN_STUDIO),
-                           make_result(), None, None) is False
-    assert [name for name, _ in ctrl.calls] == [
-        "spelling_command_ignored", "clear_segment_context"
-    ]
+    assert (
+        dispatch_intent(
+            ctrl, make_processed(VoiceIntentType.OPEN_STUDIO), make_result(), None, None
+        )
+        is False
+    )
+    assert [name for name, _ in ctrl.calls] == ["spelling_command_ignored", "clear_segment_context"]
 
 
 def test_spelling_mode_allow_apply_correction_seulement_si_correction_ouverte():
     ctrl = make_ctrl(_spelling_mode=True, _correction_open=False)
-    assert dispatch_intent(ctrl, make_processed(VoiceIntentType.APPLY_CORRECTION),
-                           make_result(), None, None) is False
+    assert (
+        dispatch_intent(
+            ctrl, make_processed(VoiceIntentType.APPLY_CORRECTION), make_result(), None, None
+        )
+        is False
+    )
 
     ctrl = make_ctrl(_spelling_mode=True, _correction_open=True)
-    assert dispatch_intent(ctrl, make_processed(VoiceIntentType.APPLY_CORRECTION),
-                           make_result(), None, None) is True
+    assert (
+        dispatch_intent(
+            ctrl, make_processed(VoiceIntentType.APPLY_CORRECTION), make_result(), None, None
+        )
+        is True
+    )
     assert "apply_pending" in [name for name, _ in ctrl.calls]
 
 
@@ -120,8 +144,9 @@ def test_spelling_casing_command_consomme_le_souffle_sans_injection():
     """« Majuscule » en épellation change l'état et ne tente aucune injection."""
     ctrl = make_ctrl(_spelling_mode=True)
     result = make_result("Majuscule")
-    assert dispatch_intent(ctrl, make_processed(VoiceIntentType.DICTATION),
-                           result, None, None) is True
+    assert (
+        dispatch_intent(ctrl, make_processed(VoiceIntentType.DICTATION), result, None, None) is True
+    )
     names = [name for name, _ in ctrl.calls]
     assert "apply_casing" in names
     assert "clear_segment_context" in names

@@ -46,10 +46,12 @@ def main() -> int:
     """Génère corpus/mfa_in/<locuteur>/ (wav+txt) puis vérifie la cohérence wav/txt."""
     ap = argparse.ArgumentParser(description="Corpus MFA depuis le manifeste Studio")
     ap.add_argument("--speaker", default="camille", help="nom du locuteur (sous-dossier)")
-    ap.add_argument("--include-review", action="store_true",
-                    help="inclure les segments marques review=true (douteux)")
-    ap.add_argument("--copy", action="store_true",
-                    help="copier les WAV au lieu de liens durs")
+    ap.add_argument(
+        "--include-review",
+        action="store_true",
+        help="inclure les segments marques review=true (douteux)",
+    )
+    ap.add_argument("--copy", action="store_true", help="copier les WAV au lieu de liens durs")
     args = ap.parse_args()
 
     if not MANIFEST.is_file():
@@ -99,11 +101,14 @@ def main() -> int:
     wavs = {p.stem for p in out_dir.glob("*.wav")}
     txts = {p.stem for p in out_dir.glob("*.txt")}
     if wavs != txts:
-        print(f"  AVERTISSEMENT : desabordement wav/txt : wav-txt={sorted(wavs - txts)[:5]} "
-              f"txt-wav={sorted(txts - wavs)[:5]}", file=sys.stderr)
+        print(
+            f"  AVERTISSEMENT : desabordement wav/txt : wav-txt={sorted(wavs - txts)[:5]} "
+            f"txt-wav={sorted(txts - wavs)[:5]}",
+            file=sys.stderr,
+        )
         return 2
 
-    print(f"pret pour `mfa validate corpus/mfa_in french_mfa_ext.dict french_mfa`")
+    print("pret pour `mfa validate corpus/mfa_in french_mfa_ext.dict french_mfa`")
     return 0
 
 

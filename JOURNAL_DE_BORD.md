@@ -707,6 +707,12 @@ Deux échecs répertoriés par l'utilisateur, diagnostic mené sur `logs/injecti
 - **Note coût** : l'utilisateur a demandé de **limiter les appels d'outils** (jetons) — Browse est utile mais coûteux ; privilégier le travail en local, navigateur seulement si nécessaire.
 - **Reste** : valider la publication du message de correction ; puis reprendre les issues (ordre choisi : doc + nouvelles issues d'abord, ensuite #18 ou #2).
 
+### 23. CI verte : ruff épinglé, 18 erreurs corrigées, 36 fichiers formatés (30/11)
+- Suite à la découverte que le ruff d'Hermès (`0.17.6`, 149 erreurs / 36 fichiers à reformater) n'était pas celui du projet : **épinglage `ruff>=0.6,<0.7`** dans `pyproject.toml` (extra `dev`) et `.github/workflows/ci.yml` (`722d694`).
+- Vérifié avec ruff **0.6.9** installé à part (`%TEMP%\opencode\ruff069`) : 18 erreurs préexistantes corrigées — `ctypes.WinDLL` déplacé **après** les imports de `main.py` (12 × E402), imports `numpy`/`CHUNK_SAMPLES`/`SileroVAD` inutilisés retirés, `ProcessedUtterance` importé dans `test_phase1.py` (F821), `f` inutile retiré dans `build_mfa_corpus.py`.
+- **`ruff format src tests tools`** appliqué : 36 fichiers reformattés, 16 inchangés. Contrôle final : `ruff check` → **0 erreur**, `ruff format --check` → **52 fichiers déjà formatés**.
+- Validation : `pytest -q` → **171 passed, 1 failed préexistant** (`test_phase1` cmd_oups). Aucun changement de comportement (formatage uniquement).
+
 ### 22. Issue #18 — 1re PR : table intent -> handler et tests de routage (30/11)
 - **Choix** : sans sous-agent (economie de jetons) ; decoupage en PR : (1) table + tests, (2) services `correction.py`/`mic_state.py`, (3) suite.
 - **`main.py` refactoré** : `_stt_worker_loop` passe de **577 à 180 lignes** ; `PhenixVoiceController` de **1242 à ~854 lignes**. Les 16 branches `if processed.intent == ...` sont extraites en fonctions module `_handle_*` (`ctrl` au lieu de `self`) dans une table `_INTENT_HANDLERS = {VoiceIntentType.X: _handle_x}` ; `dispatch_intent(ctrl, processed, result, segment, arbitrated)` applique le filtre mode épellation (retour `False` = ignoré) puis appelle le handler. Le `continue` de la boucle après `dispatch` remplace les 16 `continue` des branches ; le `continue` interne de la commande de casse épellation devient `return`. Comportement identique (aucune logique métier modifiée).

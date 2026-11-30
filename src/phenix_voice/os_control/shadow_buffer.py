@@ -25,6 +25,7 @@ from phenix_voice.os_control.injector import (
     send_text_via_messages,
     user32 as _injector_user32,
 )
+
 # Constante de typographie partagée (postprocess/coherence n'importe PAS
 # os_control : aucun import circulaire).
 from phenix_voice.postprocess.coherence import NO_SPACE_BEFORE
@@ -111,7 +112,11 @@ class ShadowBuffer:
             self._log_action("scratch_last", result="no_segment")
             return None
         seg = self._segments.pop()
-        bs_stats = self._send_backspaces(seg.backspace_count) if seg.backspace_count > 0 else self._send_backspaces(0)
+        bs_stats = (
+            self._send_backspaces(seg.backspace_count)
+            if seg.backspace_count > 0
+            else self._send_backspaces(0)
+        )
         self._log_action(
             "scratch_last",
             result="erased",
@@ -138,7 +143,11 @@ class ShadowBuffer:
             return None, new_seg
 
         old_seg = self._segments.pop()
-        bs_stats = self._send_backspaces(old_seg.backspace_count) if old_seg.backspace_count > 0 else self._send_backspaces(0)
+        bs_stats = (
+            self._send_backspaces(old_seg.backspace_count)
+            if old_seg.backspace_count > 0
+            else self._send_backspaces(0)
+        )
         self._log_action(
             "replace_last_backspace",
             erased_text=old_seg.injected_text,
@@ -256,7 +265,9 @@ class ShadowBuffer:
             "events_inserted": inserted_total,
             "send_ok": inserted_total == requested,
             "batch_count": len(batches),
-            "batch_results": batches if len(batches) != 1 else batches,  # compact: keep always for diagnosis
+            "batch_results": batches
+            if len(batches) != 1
+            else batches,  # compact: keep always for diagnosis
         }
 
     @staticmethod

@@ -28,18 +28,14 @@ from phenix_voice.postprocess.punctuation import (
 
 
 def test_strip_removes_all_model_punctuation() -> None:
-    assert strip_auto_punctuation("Bonjour, comment allez-vous ?") == (
-        "Bonjour comment allez-vous"
-    )
+    assert strip_auto_punctuation("Bonjour, comment allez-vous ?") == ("Bonjour comment allez-vous")
     assert strip_auto_punctuation("Mot.\nNouveau") == "Mot\nNouveau"
     assert strip_auto_punctuation("salut !") == "salut"
     assert strip_auto_punctuation("un; deux: trois") == "un deux trois"
 
 
 def test_strip_keeps_french_apostrophes_and_hyphens() -> None:
-    assert strip_auto_punctuation("c'est un vas-y, d'accord") == (
-        "c'est un vas-y d'accord"
-    )
+    assert strip_auto_punctuation("c'est un vas-y, d'accord") == ("c'est un vas-y d'accord")
 
 
 def test_strip_protects_numeric_separators() -> None:
@@ -66,9 +62,7 @@ def test_capital_only_at_start_and_after_sentence_end() -> None:
     assert adapt_chunk_to_context("nouvelle phrase", "Salut.") == " Nouvelle phrase"
     assert adapt_chunk_to_context("nouvelle phrase", "Salut ?") == " Nouvelle phrase"
     # Après un saut de ligne → majuscule, sans espace
-    assert adapt_chunk_to_context("deuxième ligne", "première ligne\n") == (
-        "Deuxième ligne"
-    )
+    assert adapt_chunk_to_context("deuxième ligne", "première ligne\n") == ("Deuxième ligne")
 
 
 def test_no_duplicate_space_or_leading_space() -> None:
@@ -175,10 +169,10 @@ def test_format_alternatives_exclude_chosen_and_dedup() -> None:
     proc = HybridPunctuationProcessor()
     alts = proc.format_alternatives(
         [
-            "Je teste Phénix.",   # après formatage == choix retenu -> exclu
-            "JE TESTE PHÉNIX",    # casse seule -> même clé casefold -> exclu
-            "Je teste Phoenix",   # réellement différent (accents) -> conservé
-            "",                   # vide -> exclu
+            "Je teste Phénix.",  # après formatage == choix retenu -> exclu
+            "JE TESTE PHÉNIX",  # casse seule -> même clé casefold -> exclu
+            "Je teste Phoenix",  # réellement différent (accents) -> conservé
+            "",  # vide -> exclu
         ],
         previous_text="",
         chosen_text="Je teste Phénix",

@@ -55,6 +55,7 @@ class CalibrationPrompt:
     affichée ; `expected_text` : texte cible associé à l'enregistrement ;
     `instruction` : consigne montrée à l'utilisateur.
     """
+
     id: str
     category: str
     expected_text: str
@@ -213,6 +214,7 @@ CORPUS_PROMPTS: list[CalibrationPrompt] = [
     for i, text in enumerate(CORPUS_TEXTS, start=1)
 ]
 
+
 # Corpus d'étalonnage COMPLET (384 phrases, étape 5) : une phrase par ligne de
 # `corpus/etalonnage.txt`, ids `utt0001`..`utt0384` alignés sur
 # `corpus/etalonnage_mfa.txt` (jumelage direct avec les WAV pour MFA).
@@ -281,9 +283,7 @@ def text_similarity(a: str, b: str) -> float:
     for i, ca in enumerate(na, start=1):
         curr = [i]
         for j, cb in enumerate(nb, start=1):
-            curr.append(
-                min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (ca != cb))
-            )
+            curr.append(min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (ca != cb)))
         prev = curr
     return 1.0 - prev[-1] / max(len(na), len(nb))
 
@@ -354,9 +354,7 @@ class CalibrationStudioWindow(QWidget):
         self._live_peak: float = 0.0
         self._stream: sd.InputStream | None = None
 
-        self.setWindowTitle(
-            "Phénix Voice — Studio d'Étalonnage & d'Auto-Apprentissage Dysarthrie"
-        )
+        self.setWindowTitle("Phénix Voice — Studio d'Étalonnage & d'Auto-Apprentissage Dysarthrie")
         self.setMinimumSize(840, 580)
         self._build_ui()
         self._populate_microphones()
@@ -391,9 +389,7 @@ class CalibrationStudioWindow(QWidget):
 
     def _init_gpu_engine(self) -> None:
         """Charge le moteur Whisper DirectML en différé (fenêtre déjà affichée)."""
-        self.heard_label.setText(
-            "⏳ Chargement du moteur Whisper GPU AMD (DirectML FP16)..."
-        )
+        self.heard_label.setText("⏳ Chargement du moteur Whisper GPU AMD (DirectML FP16)...")
         QApplication.processEvents()
         self.stt_engine = WhisperDirectMLEngine()
         self.heard_label.setText(
@@ -635,9 +631,7 @@ class CalibrationStudioWindow(QWidget):
         self.play_btn.clicked.connect(self._play_current_audio)
         btn_row.addWidget(self.play_btn)
 
-        self.valid_btn = QPushButton(
-            "✅ Oui, prononciation habituelle (Valider & Apprendre)"
-        )
+        self.valid_btn = QPushButton("✅ Oui, prononciation habituelle (Valider & Apprendre)")
         self.valid_btn.setObjectName("validBtn")
         self.valid_btn.setMinimumHeight(46)
         self.valid_btn.clicked.connect(self._validate_and_next)
@@ -817,9 +811,7 @@ class CalibrationStudioWindow(QWidget):
         pid = self._review_ids.pop(0)
         self._visited_reviews.add(pid)
         self._update_review_button()
-        idx = next(
-            (i for i, p in enumerate(self.prompts) if p.id == pid), None
-        )
+        idx = next((i for i, p in enumerate(self.prompts) if p.id == pid), None)
         if idx is None:
             return
         self._load_prompt(idx)
@@ -831,26 +823,20 @@ class CalibrationStudioWindow(QWidget):
             self._current_audio = audio
             self.play_btn.setEnabled(True)
             self.validation_frame.setVisible(True)
-            self.heard_label.setText(
-                "⚠️ Segment douteux : 🔊 Écoutez, puis ✅ garder ou 🔄 refaire"
-            )
+            self.heard_label.setText("⚠️ Segment douteux : 🔊 Écoutez, puis ✅ garder ou 🔄 refaire")
         else:
             self.heard_label.setText("⚠️ Segment douteux : ré-enregistrez-le")
             QTimer.singleShot(500, self._auto_start_recording)
 
     def _recorded_entries_discard(self, pid: str) -> None:
         """Retire une entrée du manifeste (rejet) et réécrit le fichier."""
-        self.recorded_entries = [
-            e for e in self.recorded_entries if e.get("id") != pid
-        ]
+        self.recorded_entries = [e for e in self.recorded_entries if e.get("id") != pid]
         self._save_manifest()
 
     def _save_manifest(self) -> None:
         """Réécrit intégralement `manifest.json` (remplacement, pas de fusion)."""
         with open(self.manifest_path, "w", encoding="utf-8") as f:
-            json.dump(
-                {"samples": self.recorded_entries}, f, ensure_ascii=False, indent=2
-            )
+            json.dump({"samples": self.recorded_entries}, f, ensure_ascii=False, indent=2)
 
     def _load_wav(self, path: Path) -> np.ndarray | None:
         """Lit un WAV 16 bits en float32 -1..1 ; `None` si absent ou illisible."""
@@ -1081,9 +1067,7 @@ class CalibrationStudioWindow(QWidget):
 
         # Apprentissage automatique de la règle phonétique A -> B
         if self._current_heard_text:
-            self.rule_engine.learn_utterance_mapping(
-                self._current_heard_text, expected_text
-            )
+            self.rule_engine.learn_utterance_mapping(self._current_heard_text, expected_text)
         for alt in self._current_alts[:2]:
             self.rule_engine.learn_utterance_mapping(alt, expected_text)
 
@@ -1104,9 +1088,7 @@ class CalibrationStudioWindow(QWidget):
         }
 
         # Mettre à jour ou ajouter dans le manifeste sans perdre les enregistrements précédents
-        self.recorded_entries = [
-            e for e in self.recorded_entries if e.get("id") != p.id
-        ]
+        self.recorded_entries = [e for e in self.recorded_entries if e.get("id") != p.id]
         self.recorded_entries.append(entry)
         # File de révision : une seule passe (jamais de boucle) — un segment
         # déjà revisité n'y revient pas, même s'il reste douteux.

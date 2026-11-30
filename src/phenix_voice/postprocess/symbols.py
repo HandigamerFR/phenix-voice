@@ -97,10 +97,51 @@ GLUED: set[str] = {"@"}
 # Mots-outro : si le mot qui suit « @ » en est un, ce n'est probablement pas un e-mail.
 _EMAIL_STOP_WORDS: frozenset[str] = frozenset(
     {
-        "le", "la", "les", "un", "une", "des", "du", "de", "et", "en", "à", "au",
-        "aux", "ce", "cet", "cette", "ces", "mon", "ma", "mes", "ton", "ta", "tes",
-        "son", "sa", "ses", "dans", "par", "pour", "que", "qui", "est", "sont",
-        "sur", "avec", "ou", "où", "plus", "pas", "que", "qu", "l", "d", "n", "j",
+        "le",
+        "la",
+        "les",
+        "un",
+        "une",
+        "des",
+        "du",
+        "de",
+        "et",
+        "en",
+        "à",
+        "au",
+        "aux",
+        "ce",
+        "cet",
+        "cette",
+        "ces",
+        "mon",
+        "ma",
+        "mes",
+        "ton",
+        "ta",
+        "tes",
+        "son",
+        "sa",
+        "ses",
+        "dans",
+        "par",
+        "pour",
+        "que",
+        "qui",
+        "est",
+        "sont",
+        "sur",
+        "avec",
+        "ou",
+        "où",
+        "plus",
+        "pas",
+        "que",
+        "qu",
+        "l",
+        "d",
+        "n",
+        "j",
     }
 )
 
@@ -254,9 +295,7 @@ def _substitute(
         return "".join(out)
 
     # 2) Première ambiguïté rencontrée → variante « mot dicté » pour la popup
-    ambiguous_at = next(
-        (idx for idx, (_, _, (_, is_amb)) in enumerate(matches) if is_amb), None
-    )
+    ambiguous_at = next((idx for idx, (_, _, (_, is_amb)) in enumerate(matches) if is_amb), None)
     result_text = _build()
     if ambiguous_at is None:
         return _Substitution(result_text)
@@ -277,8 +316,7 @@ _SYMBOL_INDEX: dict[str, tuple[str, bool]] = {
     **{k: (v, True) for k, v in _build_index(AMBIGUOUS_SYMBOL_FORMS).items()},
 }
 _SYMBOL_MAX_WORDS = max(
-    len(entry.split())
-    for entry in (*CORE_SYMBOL_FORMS, *AMBIGUOUS_SYMBOL_FORMS)
+    len(entry.split()) for entry in (*CORE_SYMBOL_FORMS, *AMBIGUOUS_SYMBOL_FORMS)
 )
 
 # Index simple pour le mode épellation (jeton → symbole), tolérant en mémoire.
@@ -335,11 +373,7 @@ def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
     # Suffixe commun depuis les fins, sans chevauchement avec le préfixe ni
     # entre les deux côtés.
     s = 0
-    while (
-        s < len(hn) - p
-        and s < len(wn) - p
-        and hn[len(hn) - 1 - s] == wn[len(wn) - 1 - s]
-    ):
+    while s < len(hn) - p and s < len(wn) - p and hn[len(hn) - 1 - s] == wn[len(wn) - 1 - s]:
         s += 1
 
     if p == 0 and s == 0:
@@ -387,9 +421,7 @@ class SpokenFormStore:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             raw = data.get("forms", {})
             if isinstance(raw, dict):
-                self.forms = {
-                    str(k): str(v) for k, v in raw.items() if str(v).strip()
-                }
+                self.forms = {str(k): str(v) for k, v in raw.items() if str(v).strip()}
         except Exception:
             self.forms = {}
         self._rebuild_index()

@@ -35,9 +35,7 @@ def _write_wav(path: Path, pcm: np.ndarray) -> None:
 
 def _manifest(tmp_path: Path, samples: list[dict]) -> AcousticCommandProtector:
     manifest = tmp_path / "manifest.json"
-    manifest.write_text(
-        json.dumps({"samples": samples}, ensure_ascii=False), encoding="utf-8"
-    )
+    manifest.write_text(json.dumps({"samples": samples}, ensure_ascii=False), encoding="utf-8")
     return AcousticCommandProtector(manifest_path=str(manifest))
 
 
@@ -88,8 +86,8 @@ def test_too_short_or_too_long_segments_are_not_matched(tmp_path: Path) -> None:
     protector = _manifest(
         tmp_path, [{"id": "nato_mike", "expected_text": "Mike", "norm_wav": str(wav)}]
     )
-    assert protector.match_nato_letter(_tone(seconds=0.1)) is None   # < 0,2 s
-    assert protector.match_nato_letter(_tone(seconds=3.0)) is None   # > 2,5 s (dicte trop long)
+    assert protector.match_nato_letter(_tone(seconds=0.1)) is None  # < 0,2 s
+    assert protector.match_nato_letter(_tone(seconds=3.0)) is None  # > 2,5 s (dicte trop long)
 
 
 def test_corpus_samples_are_neither_commands_nor_nato(tmp_path: Path) -> None:

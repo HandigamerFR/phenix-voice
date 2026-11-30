@@ -37,11 +37,13 @@ ADL_OK = 0
 
 class _ADLSingleSensorData(ctypes.Structure):
     """Valeur d'un capteur PMLog (supported + value entiers)."""
+
     _fields_ = [("supported", ctypes.c_int), ("value", ctypes.c_int)]
 
 
 class _ADLPMLogDataOutput(ctypes.Structure):
     """Réponse brute de ADL2_New_QueryPMLogData_Get (taille + 256 capteurs)."""
+
     _fields_ = [
         ("size", ctypes.c_int),
         ("sensors", _ADLSingleSensorData * PMLOG_MAX_SENSORS),
@@ -116,9 +118,7 @@ class AdlGpuMonitor:
             return None
         out = _ADLPMLogDataOutput()
         out.size = ctypes.sizeof(_ADLPMLogDataOutput)
-        rc = self._dll.ADL2_New_QueryPMLogData_Get(
-            self._ctx, self._adapter, ctypes.byref(out)
-        )
+        rc = self._dll.ADL2_New_QueryPMLogData_Get(self._ctx, self._adapter, ctypes.byref(out))
         if rc != ADL_OK:
             return None
         s = {i: d for i, d in enumerate(out.sensors) if d.supported}
@@ -189,9 +189,13 @@ class CpuMonitor:
             import subprocess
 
             proc = subprocess.run(
-                ["powershell", "-NoProfile", "-Command",
-                 f"(Get-Counter -Counter '{self._counter}' -ErrorAction Stop)"
-                 ".CounterSamples[0].CookedValue"],
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    f"(Get-Counter -Counter '{self._counter}' -ErrorAction Stop)"
+                    ".CounterSamples[0].CookedValue",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=20,

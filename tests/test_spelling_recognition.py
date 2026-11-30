@@ -22,7 +22,7 @@ from phenix_voice.postprocess.punctuation import (
 
 
 def test_fuzzy_nato_accepts_near_pronunciations() -> None:
-    assert text_to_nato_spelling("Make.") == "m"     # ≈ mike
+    assert text_to_nato_spelling("Make.") == "m"  # ≈ mike
     assert text_to_nato_spelling("make") == "m"
     assert text_to_nato_spelling("Alpha Mike") == "am"
     assert text_to_nato_spelling("Bravo Echo") == "be"
@@ -49,7 +49,7 @@ def test_spelling_from_result_uses_stt_alternatives() -> None:
 
 def test_spelling_from_result_succeeds_on_direct_match() -> None:
     text, rejected = spelling_from_result("Make.", ["Make,", "M."])
-    assert text == "m"          # fuzzy direct, alternatives inutiles
+    assert text == "m"  # fuzzy direct, alternatives inutiles
     assert rejected is None
 
 
@@ -126,9 +126,9 @@ def test_acoustic_net_prefers_stt_and_skips_protector() -> None:
     text, rejected, nato = spelling_with_acoustic_net(
         protector, _silence(), "Make.", ["Make,", "M."]
     )
-    assert text == "m"            # conversion STT directe (fuzzy ≈ mike)
+    assert text == "m"  # conversion STT directe (fuzzy ≈ mike)
     assert rejected is None
-    assert nato is None           # le filet acoustique n'a pas été sollicité
+    assert nato is None  # le filet acoustique n'a pas été sollicité
     assert protector.calls == 0
 
 
@@ -139,8 +139,8 @@ def test_acoustic_net_falls_back_to_nato_templates() -> None:
     text, rejected, nato = spelling_with_acoustic_net(
         protector, _silence(), "inutile", ["rien de tel"]
     )
-    assert text == "m"            # lettre sauvée par le filet du studio mixte
-    assert rejected is None       # plus de rejet affiché quand le filet a tranché
+    assert text == "m"  # lettre sauvée par le filet du studio mixte
+    assert rejected is None  # plus de rejet affiché quand le filet a tranché
     assert nato == ("Mike", 0.11)
     assert protector.calls == 1
 
@@ -153,7 +153,7 @@ def test_acoustic_net_keeps_explicit_rejection_when_nothing_works() -> None:
         protector, _silence(), "Bank.", ["Bank!", "inutile"]
     )
     assert text == ""
-    assert rejected == "Bank."    # l'appelant DOIT afficher ce rejet
+    assert rejected == "Bank."  # l'appelant DOIT afficher ce rejet
     assert nato is None
 
 
@@ -163,7 +163,7 @@ def test_acoustic_net_keeps_silence_as_silence() -> None:
     protector = _FakeProtector(hit=None)
     text, rejected, nato = spelling_with_acoustic_net(protector, _silence(), "   ", [])
     assert text == ""
-    assert rejected is None       # souffle vide : pas de message d'erreur
+    assert rejected is None  # souffle vide : pas de message d'erreur
     assert nato is None
 
 

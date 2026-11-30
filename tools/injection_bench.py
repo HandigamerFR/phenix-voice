@@ -39,9 +39,7 @@ import tempfile
 import time
 import tkinter as tk
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
-)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
 from phenix_voice.os_control.injector import (  # noqa: E402
     _make_vk_events,
@@ -189,9 +187,7 @@ def inject_variant(text: str, gap: float, mode: str) -> None:
                 time.sleep(0.001)
 
 
-def apply_ops(
-    ops: list[tuple[str, object]], gap: float = 0.0, mode: str = "batch"
-) -> str:
+def apply_ops(ops: list[tuple[str, object]], gap: float = 0.0, mode: str = "batch") -> str:
     """Applique les opérations via le code PRODUCTION et retourne le texte attendu."""
     expected = ""
     for kind, payload in ops:
@@ -423,9 +419,7 @@ def get_title(hwnd: int) -> str:
     return buf.value or ""
 
 
-def find_all_windows(
-    class_name: str | None = None, title_substr: str | None = None
-) -> list[int]:
+def find_all_windows(class_name: str | None = None, title_substr: str | None = None) -> list[int]:
     """Fenêtres toplevel visibles filtre par classe et/ou sous-chaîne de titre."""
     result: list[int] = []
 
@@ -676,9 +670,9 @@ def run_lo(reps: int, path: str = "batch") -> None:
 
 
 VARIANTS: list[tuple[str, float, str]] = [
-    ("A_baseline", 0.0, "batch"),    # code production actuel
-    ("E_gap200ms", 0.2, "batch"),    # respiration 200 ms avant chaque opération
-    ("F_sep2ms", 0.0, "sep"),        # appui et relâchement dans 2 SendInput séparés
+    ("A_baseline", 0.0, "batch"),  # code production actuel
+    ("E_gap200ms", 0.2, "batch"),  # respiration 200 ms avant chaque opération
+    ("F_sep2ms", 0.0, "sep"),  # appui et relâchement dans 2 SendInput séparés
 ]
 FIX_SEQS = ("remplacement_reel", "remplacement_ete")
 
@@ -773,6 +767,7 @@ CF_UNICODETEXT = 13
 
 class GUITHREADINFO(ctypes.Structure):
     """Structure Win32 GUITHREADINFO : fenêtre active/focalisée d'un thread GUI."""
+
     _fields_ = [
         ("cbSize", ctypes.c_uint),
         ("flags", ctypes.c_uint),
@@ -853,9 +848,7 @@ def send_paste(text: str) -> None:
         set_clipboard_text(saved)
 
 
-def apply_ops_target(
-    ops: list[tuple[str, object]], target: int, path: str
-) -> str:
+def apply_ops_target(ops: list[tuple[str, object]], target: int, path: str) -> str:
     """Opérations via le chemin d'envoi donné : 'batch' (production) | 'wmchar' | 'paste'."""
     expected = ""
     for kind, payload in ops:
@@ -887,10 +880,10 @@ def apply_ops_target(
 
 
 PATH_VARIANTS: list[tuple[str, str]] = [
-    ("A_baseline", "batch"),   # code production (SendInput groupé)
-    ("G_wmchar", "wmchar"),    # WM_CHAR direct, sans SendInput
-    ("H_paste", "paste"),      # collage presse-papier
-    ("I_wmkey", "wmkey"),      # WM_CHAR texte + WM_KEYDOWN/UP retours arrière
+    ("A_baseline", "batch"),  # code production (SendInput groupé)
+    ("G_wmchar", "wmchar"),  # WM_CHAR direct, sans SendInput
+    ("H_paste", "paste"),  # collage presse-papier
+    ("I_wmkey", "wmkey"),  # WM_CHAR texte + WM_KEYDOWN/UP retours arrière
 ]
 
 
@@ -935,6 +928,7 @@ ES_AUTOVSCROLL = 0x0040
 
 class MSGSTRUCT(ctypes.Structure):
     """Structure MSG (côté utilisateur) pour PeekMessageW : hwnd, message, wParam…."""
+
     _fields_ = [
         ("hwnd", ctypes.c_void_p),
         ("message", ctypes.c_uint),
@@ -1059,13 +1053,19 @@ def main() -> None:
     if mode == "wordk":
         print("=== Cible : Microsoft Word (chemin wmkey) ===")
         run_existing(
-            "- Word", "wd", reps, "wmkey",
+            "- Word",
+            "wd",
+            reps,
+            "wmkey",
             launch=(r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", ["/w"]),
         )
     if mode == "wordb":
         print("=== Cible : Microsoft Word (chemin production) ===")
         run_existing(
-            "- Word", "wd", reps, "batch",
+            "- Word",
+            "wd",
+            reps,
+            "batch",
             launch=(r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", ["/w"]),
         )
     if mode in ("edge", "chrome", "brave"):

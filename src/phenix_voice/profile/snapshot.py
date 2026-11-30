@@ -37,6 +37,7 @@ except Exception:
 @dataclass
 class SnapshotInfo:
     """Métadonnées lisibles d'un instantané (pour l'UI / la liste des sauvegardes)."""
+
     name: str
     path: Path
     created_at: str
@@ -49,9 +50,7 @@ PROFILE_DIRS = (
     "user_data/calibration",
     "user_data/corrections_learned",
 )
-PROFILE_FILES = (
-    "user_data/learned_rules.json",
-)
+PROFILE_FILES = ("user_data/learned_rules.json",)
 
 
 class ProfileSnapshotManager:
@@ -87,9 +86,7 @@ class ProfileSnapshotManager:
                 if src.exists():
                     shutil.copy2(src, dest / src.name)
 
-            size_bytes = sum(
-                p.stat().st_size for p in dest.rglob("*") if p.is_file()
-            )
+            size_bytes = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file())
             return SnapshotInfo(
                 name=name,
                 path=dest,

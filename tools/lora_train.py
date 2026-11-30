@@ -111,9 +111,7 @@ class SpeechDataset(Dataset):
         # Trames paires exigées (conv2 stride 2 du encoder)
         if feats.shape[-1] % 2:
             feats = F.pad(feats, (0, 1))
-        labels = torch.tensor(
-            self.tok(text, truncation=True).input_ids, dtype=torch.long
-        )
+        labels = torch.tensor(self.tok(text, truncation=True).input_ids, dtype=torch.long)
         return {"input_features": feats, "labels": labels}
 
 
@@ -137,24 +135,59 @@ def collate(batch: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
 def main() -> int:
     """Entraîne l'adaptateur LoRA sur le manifeste JSONL puis sauvegarde adaptateur et journaux."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, required=True, help="manifeste JSONL (audio + text)")
-    parser.add_argument("--out", type=Path, default=Path("adapters/lora_run"), help="dossier de sortie (adaptateur + logs)")
+    parser.add_argument(
+        "--manifest", type=Path, required=True, help="manifeste JSONL (audio + text)"
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path("adapters/lora_run"),
+        help="dossier de sortie (adaptateur + logs)",
+    )
     parser.add_argument("--passages", type=int, default=3)
-    parser.add_argument("--batch", type=int, default=8, help="segments par pas (config mesuree : 8)")
+    parser.add_argument(
+        "--batch", type=int, default=8, help="segments par pas (config mesuree : 8)"
+    )
     parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--max-frames", type=int, default=1000, help="plafond trames mel (1000 = 10 s ; paires)")
-    parser.add_argument("--steps", type=int, default=0, help="arreter apres N pas d'optimisation (0 = illimite)")
-    parser.add_argument("--limit", type=int, default=0, help="n'utiliser que les N premiers segments (0 = tout)")
+    parser.add_argument(
+        "--max-frames", type=int, default=1000, help="plafond trames mel (1000 = 10 s ; paires)"
+    )
+    parser.add_argument(
+        "--steps", type=int, default=0, help="arreter apres N pas d'optimisation (0 = illimite)"
+    )
+    parser.add_argument(
+        "--limit", type=int, default=0, help="n'utiliser que les N premiers segments (0 = tout)"
+    )
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--log-every", type=int, default=10, help="imprimer la perte tous les N pas")
-    parser.add_argument("--fp32-weights", action="store_true", help="poids gelés en fp32 (defaut : bf16, config mesuree)")
-    parser.add_argument("--no-checkpointing", action="store_true", help="desactiver le checkpointing d'activations")
-    parser.add_argument("--max-temp", type=float, default=80.0, help="pause thermique GPU au-dela (C)")
-    parser.add_argument("--resume-temp", type=float, default=70.0, help="reprise thermique GPU en dessous (C)")
-    parser.add_argument("--max-cpu-temp", type=float, default=90.0, help="pause thermique CPU au-dela (C)")
-    parser.add_argument("--resume-cpu-temp", type=float, default=80.0, help="reprise thermique CPU en dessous (C)")
-    parser.add_argument("--thermal-every", type=float, default=15.0, help="intervalle de verif thermique (s)")
-    parser.add_argument("--no-thermal", action="store_true", help="desactiver la surveillance thermique")
+    parser.add_argument(
+        "--log-every", type=int, default=10, help="imprimer la perte tous les N pas"
+    )
+    parser.add_argument(
+        "--fp32-weights",
+        action="store_true",
+        help="poids gelés en fp32 (defaut : bf16, config mesuree)",
+    )
+    parser.add_argument(
+        "--no-checkpointing", action="store_true", help="desactiver le checkpointing d'activations"
+    )
+    parser.add_argument(
+        "--max-temp", type=float, default=80.0, help="pause thermique GPU au-dela (C)"
+    )
+    parser.add_argument(
+        "--resume-temp", type=float, default=70.0, help="reprise thermique GPU en dessous (C)"
+    )
+    parser.add_argument(
+        "--max-cpu-temp", type=float, default=90.0, help="pause thermique CPU au-dela (C)"
+    )
+    parser.add_argument(
+        "--resume-cpu-temp", type=float, default=80.0, help="reprise thermique CPU en dessous (C)"
+    )
+    parser.add_argument(
+        "--thermal-every", type=float, default=15.0, help="intervalle de verif thermique (s)"
+    )
+    parser.add_argument(
+        "--no-thermal", action="store_true", help="desactiver la surveillance thermique"
+    )
     args = parser.parse_args()
 
     if args.max_frames % 2:
@@ -182,7 +215,9 @@ def main() -> int:
     t0 = time.perf_counter()
     processor = WhisperProcessor.from_pretrained(MODEL_ID)
     model = WhisperForConditionalGeneration.from_pretrained(MODEL_ID)
-    print(f"  charge en {time.perf_counter() - t0:.0f} s | params totaux {sum(p.numel() for p in model.parameters()):,}")
+    print(
+        f"  charge en {time.perf_counter() - t0:.0f} s | params totaux {sum(p.numel() for p in model.parameters()):,}"
+    )
 
     cfg = LoraConfig(
         r=16,
@@ -294,10 +329,14 @@ def main() -> int:
                     pauses_total += duree
                     log_f.write(
                         json.dumps(
-                            {"step": step, "passage": passage,
-                             "event": "thermal_pause", "motif": motif,
-                             "duree_sec": round(duree, 1),
-                             "mesures": guard.snapshot()}
+                            {
+                                "step": step,
+                                "passage": passage,
+                                "event": "thermal_pause",
+                                "motif": motif,
+                                "duree_sec": round(duree, 1),
+                                "mesures": guard.snapshot(),
+                            }
                         )
                         + "\n"
                     )
@@ -319,14 +358,21 @@ def main() -> int:
             loss_vals.append(float(loss.detach()))
             log_f.write(
                 json.dumps(
-                    {"step": step, "passage": passage, "loss": round(float(loss.detach()), 5),
-                     "grad_norm": round(float(grad_norm), 4), "sec": round(dt, 3)}
+                    {
+                        "step": step,
+                        "passage": passage,
+                        "loss": round(float(loss.detach()), 5),
+                        "grad_norm": round(float(grad_norm), 4),
+                        "sec": round(dt, 3),
+                    }
                 )
                 + "\n"
             )
             log_f.flush()
             if step % args.log_every == 0 or step == 1:
-                print(f"  passage {passage} step {step}: perte {loss_vals[-1]:.4f} | norme grad {grad_norm:.3f} | {dt:.2f} s")
+                print(
+                    f"  passage {passage} step {step}: perte {loss_vals[-1]:.4f} | norme grad {grad_norm:.3f} | {dt:.2f} s"
+                )
             if args.steps and step >= args.steps:
                 done = True
                 break
@@ -361,7 +407,9 @@ def main() -> int:
 
     avg = actif / step
     print()
-    print(f"adaptateurs entraînables : {n_train:,} params ({n_train / sum(p.numel() for p in model.parameters()):.2%})")
+    print(
+        f"adaptateurs entraînables : {n_train:,} params ({n_train / sum(p.numel() for p in model.parameters()):.2%})"
+    )
     print(f"pas effectues            : {step} ({args.passages} passages max, batch {args.batch})")
     print(f"perte                    : {loss_vals[0]:.4f} -> {loss_vals[-1]:.4f}")
     print(f"temps total / pas moyen  : {elapsed:.0f} s / {avg:.2f} s (hors pauses)")

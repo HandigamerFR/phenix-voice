@@ -89,9 +89,7 @@ class GlobalInputMonitor:
             if self.on_cursor_moved:
                 self.on_cursor_moved(source="hotkey_nav", key=str(key))
 
-    def _on_mouse_click(
-        self, x: int, y: int, button: mouse.Button, pressed: bool
-    ) -> None:
+    def _on_mouse_click(self, x: int, y: int, button: mouse.Button, pressed: bool) -> None:
         """Clic souris détecté : signale un déplacement de curseur (pression seule)."""
         if pressed and self.on_cursor_moved:
             self.on_cursor_moved(source="mouse_click", button=str(button))

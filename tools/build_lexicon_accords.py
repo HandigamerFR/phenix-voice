@@ -90,9 +90,7 @@ def main(argv: list[str]) -> int:
         return 2
     tsv_path = Path(argv[1])
     out_path = (
-        Path(argv[2])
-        if len(argv) > 2
-        else Path("src/phenix_voice/resources/lexique_accords.tsv")
+        Path(argv[2]) if len(argv) > 2 else Path("src/phenix_voice/resources/lexique_accords.tsv")
     )
     lines = build_lexicon(tsv_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

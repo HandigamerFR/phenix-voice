@@ -79,8 +79,7 @@ def test_multiword_symbol_form() -> None:
 
 def test_spelling_mode_emits_symbols_for_email() -> None:
     assert (
-        text_to_nato_spelling("mot camille arobase mot gmail point mot com")
-        == "camille@gmail.com"
+        text_to_nato_spelling("mot camille arobase mot gmail point mot com") == "camille@gmail.com"
     )
     assert text_to_nato_spelling("alpha virgule bravo") == "a,b"
 
@@ -155,9 +154,7 @@ def test_spoken_form_records_differing_fragment_only(tmp_path) -> None:
     assert heard not in store.forms
     assert store.last_recorded == ("Bergune.", "Berghine")
     # La règle se déclenche au milieu d'une phrase
-    assert store.apply("écoute Bergune s'il te plaît") == (
-        "écoute Berghine s'il te plaît"
-    )
+    assert store.apply("écoute Bergune s'il te plaît") == ("écoute Berghine s'il te plaît")
 
 
 def test_spoken_form_fragment_edits_middle_of_sentence(tmp_path) -> None:
@@ -198,9 +195,7 @@ def test_spoken_form_fragment_roundtrip_disk(tmp_path) -> None:
         "Je teste une fois de plus mon application Berghine",
     )
     store2 = SpokenFormStore(path)
-    assert store2.apply("écoute Bergune s'il te plaît") == (
-        "écoute Berghine s'il te plaît"
-    )
+    assert store2.apply("écoute Bergune s'il te plaît") == ("écoute Berghine s'il te plaît")
 
 
 def test_existing_punctuation_rules_still_win() -> None:

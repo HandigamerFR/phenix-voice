@@ -42,9 +42,7 @@ def merge_lora(adapter: Path, out_hf: Path) -> None:
         shutil.rmtree(out_hf)
     print(f"chargement de la base {BASE_MODEL} ...", flush=True)
     t0 = time.perf_counter()
-    base = WhisperForConditionalGeneration.from_pretrained(
-        BASE_MODEL, low_cpu_mem_usage=True
-    )
+    base = WhisperForConditionalGeneration.from_pretrained(BASE_MODEL, low_cpu_mem_usage=True)
     print(f"  base chargee en {time.perf_counter() - t0:.0f} s", flush=True)
     model = PeftModel.from_pretrained(base, str(adapter))
     model = model.merge_and_unload()
@@ -52,8 +50,15 @@ def merge_lora(adapter: Path, out_hf: Path) -> None:
     out_hf.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(str(out_hf), safe_serialization=True)
     # Config/tokenizer separes : optimum a besoin d'un dossier HF complet.
-    for fname in ("config.json", "generation_config.json", "preprocessor_config.json",
-                  "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt"):
+    for fname in (
+        "config.json",
+        "generation_config.json",
+        "preprocessor_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "merges.txt",
+    ):
         try:
             from huggingface_hub import hf_hub_download
 
@@ -124,7 +129,11 @@ def _repair_keep_io_artifacts(model) -> None:
         if node.op_type != "Cast":
             continue
         to = next((a.i for a in node.attribute if a.name == "to"), None)
-        if to == TensorProto.FLOAT and types.get(node.input[0]) == TensorProto.FLOAT16 and types.get(node.output[0]) == TensorProto.FLOAT16:
+        if (
+            to == TensorProto.FLOAT
+            and types.get(node.input[0]) == TensorProto.FLOAT16
+            and types.get(node.output[0]) == TensorProto.FLOAT16
+        ):
             for attr in node.attribute:
                 if attr.name == "to":
                     attr.i = TensorProto.FLOAT16
@@ -171,9 +180,7 @@ def convert_models_fp16(out_dir: Path) -> None:
         for init in model.graph.initializer:
             if init.data_location == onnx.TensorProto.EXTERNAL:
                 init.ConvertFromExternalData()
-        model16 = convert_float_to_float16(
-            model, keep_io_types=True, disable_shape_infer=True
-        )
+        model16 = convert_float_to_float16(model, keep_io_types=True, disable_shape_infer=True)
         del model
         _repair_keep_io_artifacts(model16)
         onnx.save(model16, str(path))
@@ -240,7 +247,7 @@ def rename_outputs(out_dir: Path) -> None:
             data.unlink()
         else:
             src.rename(out_dir / dst_name)
-    print("fichiers : " + ", ".join(sorted(p.name for p in out_dir.glob('*.onnx'))), flush=True)
+    print("fichiers : " + ", ".join(sorted(p.name for p in out_dir.glob("*.onnx"))), flush=True)
 
 
 def main() -> int:
@@ -250,12 +257,21 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=Path("models/finetuned"))
     parser.add_argument("--hf-tmp", type=Path, default=Path("models/finetuned_hf"))
     parser.add_argument("--fp32", action="store_true", help="export fp32 (defaut : fp16)")
-    parser.add_argument("--skip-merge", action="store_true",
-                        help="reutiliser un checkpoint deja fusionne (--hf-tmp)")
-    parser.add_argument("--no-patch", action="store_true",
-                        help="ne pas appliquer le patch dynamique de l'encodeur (1er export)")
-    parser.add_argument("--fp16-only", action="store_true",
-                        help="ne faire que la conversion fp16 + rename + patch (export deja fait)")
+    parser.add_argument(
+        "--skip-merge",
+        action="store_true",
+        help="reutiliser un checkpoint deja fusionne (--hf-tmp)",
+    )
+    parser.add_argument(
+        "--no-patch",
+        action="store_true",
+        help="ne pas appliquer le patch dynamique de l'encodeur (1er export)",
+    )
+    parser.add_argument(
+        "--fp16-only",
+        action="store_true",
+        help="ne faire que la conversion fp16 + rename + patch (export deja fait)",
+    )
     args = parser.parse_args()
 
     if args.fp16_only:

@@ -13,7 +13,6 @@ import numpy as np
 import pytest
 
 from phenix_voice.audio.fingerprints import AcousticCommandProtector
-from phenix_voice.audio.vad import CHUNK_SAMPLES, SileroVAD
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
@@ -87,9 +86,9 @@ def test_arbitrator_caps_alternatives_at_nine() -> None:
         acoustic_confidence=0.75,
         audio_duration_s=3.0,
     )
-    assert len(res.ranked_alternatives) <= 9, (
-        f"{len(res.ranked_alternatives)} alternatives, plafond attendu : 9"
-    )
+    assert (
+        len(res.ranked_alternatives) <= 9
+    ), f"{len(res.ranked_alternatives)} alternatives, plafond attendu : 9"
     assert len(res.ranked_alternatives) > 0
 
 
@@ -238,9 +237,7 @@ def test_calibrated_12_commands_on_user_voice(
         item = by_id[cmd_id]
         with wave.open(item["raw_wav"], "rb") as wf:
             pcm = (
-                np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(
-                    np.float32
-                )
+                np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32)
                 / 32768.0
             )
         stt_res = engine.transcribe(pcm)
@@ -253,9 +250,7 @@ def test_calibrated_12_commands_on_user_voice(
             acoustic_fp_match=fp,
         )
         proc.reset_context()
-        out = proc.process(
-            arb_res.best_text, is_sleeping=(cmd_id == "cmd_phenix_ecoute")
-        )
+        out = proc.process(arb_res.best_text, is_sleeping=(cmd_id == "cmd_phenix_ecoute"))
         assert (
             out.intent == expected_intent
         ), f"Échec sur {cmd_id}: stt={stt_res.text!r} -> arb={arb_res.best_text!r} -> intent={out.intent}"

@@ -36,7 +36,9 @@ class TranscriptionResult:
     """Résultat enrichi d'une transcription vocale."""
 
     text: str
-    alternatives: list[str] = field(default_factory=list)  # secondes hypothèses pour « Corriger ça »
+    alternatives: list[str] = field(
+        default_factory=list
+    )  # secondes hypothèses pour « Corriger ça »
     confidence: float = 1.0  # probabilité softmax moyenne des tokens générés
     encoder_ms: float = 0.0  # durée de l'étage encodeur seul (ms)
     decoder_ms: float = 0.0  # durée du décodage token par token (ms)
@@ -233,13 +235,9 @@ class WhisperDirectMLEngine:
                 repo_id, "onnx/decoder_with_past_model_fp16.onnx"
             )
 
-        self.enc_session = ort.InferenceSession(
-            str(enc_path), so, providers=self.providers
-        )
+        self.enc_session = ort.InferenceSession(str(enc_path), so, providers=self.providers)
         self.dec_session = ort.InferenceSession(dec_path, so, providers=self.providers)
-        self.dec_past_session = ort.InferenceSession(
-            dec_past_path, so, providers=self.providers
-        )
+        self.dec_past_session = ort.InferenceSession(dec_past_path, so, providers=self.providers)
 
         self.dec_out_names = [o.name for o in self.dec_session.get_outputs()]
         self.dec_past_out_names = [o.name for o in self.dec_past_session.get_outputs()]
@@ -383,9 +381,7 @@ class WhisperDirectMLEngine:
             initial_prompt = self.DEFAULT_CALIBRATED_PROMPT
 
         bucket_frames = self._select_bucket_frames(len(audio))
-        mel = compute_log_mel_spectrogram(
-            audio, n_mels=self.n_mels, target_frames=bucket_frames
-        )
+        mel = compute_log_mel_spectrogram(audio, n_mels=self.n_mels, target_frames=bucket_frames)
 
         # 1. Passage Encodeur (GPU DirectML)
         t_enc0 = time.perf_counter()
@@ -488,7 +484,7 @@ class WhisperDirectMLEngine:
             # dans « Corriger ça » (objectif : 9 alternatives remplies).
             if second_tok < self.eot_token and second_prob > 0.01:
                 runner_up_candidates.append(
-                    ( len(generated_tokens), second_tok, second_prob / max(best_prob, 1e-6) )
+                    (len(generated_tokens), second_tok, second_prob / max(best_prob, 1e-6))
                 )
 
             generated_tokens.append(best_tok)

@@ -11,6 +11,7 @@ import pytest
 from phenix_voice.audio.vad import BreathSegmenter, CHUNK_SAMPLES, SileroVAD
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
+    ProcessedUtterance,
     VoiceIntentType,
 )
 from phenix_voice.stt.engine import WhisperDirectMLEngine
@@ -88,9 +89,7 @@ def test_silero_vad_and_amd_gpu_transcription(
 
     with wave.open(str(wav_path), "rb") as wf:
         pcm = (
-            np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(
-                np.float32
-            )
+            np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32)
             / 32768.0
         )
 
@@ -139,15 +138,12 @@ def test_user_voice_calibration_samples_if_present(
     for item in manifest["samples"]:
         with wave.open(item["raw_wav"], "rb") as wf:
             pcm = (
-                np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(
-                    np.float32
-                )
+                np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32)
                 / 32768.0
             )
         vad = SileroVAD()
         probs = [
-            vad.process_chunk(pcm[i : i + CHUNK_SAMPLES])
-            for i in range(0, len(pcm), CHUNK_SAMPLES)
+            vad.process_chunk(pcm[i : i + CHUNK_SAMPLES]) for i in range(0, len(pcm), CHUNK_SAMPLES)
         ]
         active = [i for i, p in enumerate(probs) if p >= 0.35]
         s = max(0, (active[0] - 8) * CHUNK_SAMPLES)
@@ -165,7 +161,10 @@ def test_user_voice_calibration_samples_if_present(
         processed = proc.process(eff_text, is_sleeping=is_sleep)
         results_by_id[item["id"]] = processed
 
-    assert results_by_id["cmd_oups"].intent == VoiceIntentType.OUPS_NO_LEARN or "annuler sans apprendre" in results_by_id["cmd_oups"].mapped_text.lower() or "annuler sans apprendre" in results_by_id["cmd_oups"].text_to_inject.lower()
+    assert (
+        results_by_id["cmd_oups"].intent == VoiceIntentType.OUPS_NO_LEARN
+        or "annuler sans apprendre" in results_by_id["cmd_oups"].mapped_text.lower()
+        or "annuler sans apprendre" in results_by_id["cmd_oups"].text_to_inject.lower()
+    )
     assert "comment ça va aujourd'hui ?" in results_by_id["phrase_1"].text_to_inject.lower()
     assert "reconnaissance vocale adaptée.\n" in results_by_id["phrase_2"].text_to_inject.lower()
-

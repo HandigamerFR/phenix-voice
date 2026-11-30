@@ -23,9 +23,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-_LEXICON_PATH = (
-    Path(__file__).resolve().parent.parent / "resources" / "lexique_accords.tsv"
-)
+_LEXICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "lexique_accords.tsv"
 
 # Mot français (accents inclus), éventuellement apostrophé (« d'accord »).
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
@@ -83,9 +81,7 @@ def agreement_variants(text: str, max_variants: int = 9) -> list[str]:
         # Seules les formes RÉELLES du lexique, hors texte d'origine et hors
         # propositions déjà émises.
         candidates = [
-            v
-            for v in lexicon.get(core.lower(), ())
-            if v != core.lower() and v not in seen
+            v for v in lexicon.get(core.lower(), ()) if v != core.lower() and v not in seen
         ]
         for variant in candidates:
             word = prefix + _match_case(variant, core)

@@ -53,8 +53,10 @@ ULONG_PTR = wintypes.WPARAM
 
 # --- Miroirs ctypes de la structure INPUT de Win32 (SendInput) ---------------
 
+
 class MOUSEINPUT(ctypes.Structure):
     """Entrée souris (inutilisée aujourd'hui, nécessaire à l'union INPUT)."""
+
     _fields_ = [
         ("dx", wintypes.LONG),
         ("dy", wintypes.LONG),
@@ -67,6 +69,7 @@ class MOUSEINPUT(ctypes.Structure):
 
 class KEYBDINPUT(ctypes.Structure):
     """Entrée clavier : touche virtuelle (wVk) ou unité Unicode (wScan + KEYEVENTF_UNICODE)."""
+
     _fields_ = [
         ("wVk", wintypes.WORD),
         ("wScan", wintypes.WORD),
@@ -78,6 +81,7 @@ class KEYBDINPUT(ctypes.Structure):
 
 class HARDWAREINPUT(ctypes.Structure):
     """Entrée matérielle brute (inutilisée, nécessaire à l'union INPUT)."""
+
     _fields_ = [
         ("uMsg", wintypes.DWORD),
         ("wParamL", wintypes.WORD),
@@ -87,6 +91,7 @@ class HARDWAREINPUT(ctypes.Structure):
 
 class _INPUT_UNION(ctypes.Union):
     """Union discriminée par `INPUT.type` : l'une des trois entrées ci-dessus."""
+
     _fields_ = [
         ("mi", MOUSEINPUT),
         ("ki", KEYBDINPUT),
@@ -96,6 +101,7 @@ class _INPUT_UNION(ctypes.Union):
 
 class INPUT(ctypes.Structure):
     """Élément passé à `SendInput` : type d'entrée + sa charge utile."""
+
     _fields_ = [
         ("type", wintypes.DWORD),
         ("union", _INPUT_UNION),
@@ -106,16 +112,12 @@ def _make_vk_events(vk_code: int) -> list[INPUT]:
     """Crée une paire d'événements Appui + Relâchement pour une touche virtuelle (ex: Entrée, Backspace)."""
     down = INPUT(
         type=INPUT_KEYBOARD,
-        union=_INPUT_UNION(
-            ki=KEYBDINPUT(wVk=vk_code, wScan=0, dwFlags=0, time=0, dwExtraInfo=0)
-        ),
+        union=_INPUT_UNION(ki=KEYBDINPUT(wVk=vk_code, wScan=0, dwFlags=0, time=0, dwExtraInfo=0)),
     )
     up = INPUT(
         type=INPUT_KEYBOARD,
         union=_INPUT_UNION(
-            ki=KEYBDINPUT(
-                wVk=vk_code, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0
-            )
+            ki=KEYBDINPUT(wVk=vk_code, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0)
         ),
     )
     return [down, up]
@@ -164,6 +166,7 @@ def _send_inputs(events: list[INPUT]) -> int:
 
 class _RECT(ctypes.Structure):
     """Rectangle Win32 (coordonnées écran/fenêtre) pour `_GUITHREADINFO.rcCaret`."""
+
     _fields_ = [
         ("left", wintypes.LONG),
         ("top", wintypes.LONG),
@@ -174,6 +177,7 @@ class _RECT(ctypes.Structure):
 
 class _GUITHREADINFO(ctypes.Structure):
     """Structure `GUITHREADINFO` : état GUI d'un thread, dont `hwndFocus` (enfant focalisé)."""
+
     _fields_ = [
         ("cbSize", wintypes.DWORD),
         ("flags", wintypes.DWORD),
@@ -282,9 +286,7 @@ def send_text_via_messages(text: str, target_hwnd: int) -> dict:
                 continue
             raw = ch.encode("utf-16-le")  # paires de substituts pour les emojis (hors-BMP)
             for i in range(0, len(raw), 2):
-                user32.SendMessageW(
-                    focus, WM_CHAR, int.from_bytes(raw[i : i + 2], "little"), 1
-                )
+                user32.SendMessageW(focus, WM_CHAR, int.from_bytes(raw[i : i + 2], "little"), 1)
                 count += 1
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "reason": f"send_failed:{exc}", "message_count": count}

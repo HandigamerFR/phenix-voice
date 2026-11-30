@@ -37,9 +37,7 @@ class SileroVAD:
         so.log_severity_level = 3
         so.intra_op_num_threads = 1
         so.inter_op_num_threads = 1
-        self.session = ort.InferenceSession(
-            str(resolved), so, providers=["CPUExecutionProvider"]
-        )
+        self.session = ort.InferenceSession(str(resolved), so, providers=["CPUExecutionProvider"])
         self.sr_tensor = np.array(16000, dtype=np.int64)
         self.reset_states()
 
@@ -153,9 +151,7 @@ class BreathSegmenter:
 
         if reached_pause or reached_max:
             valid_speech = self._speech_chunks_count >= self.min_speech_chunks
-            segment = (
-                np.concatenate(self._active_chunks, axis=0) if valid_speech else None
-            )
+            segment = np.concatenate(self._active_chunks, axis=0) if valid_speech else None
             self._active_chunks.clear()
             self._is_speaking = False
             self._speech_chunks_count = 0

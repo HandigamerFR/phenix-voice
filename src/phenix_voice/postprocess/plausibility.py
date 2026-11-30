@@ -34,9 +34,30 @@ CONTEXTUAL_PAIR_PREFERENCES: list[tuple[str, str, set[str], set[str]]] = [
         "adoptée",
         "adaptée",
         # Contextes où « adoptée » est pleinement plausible et doit être préservé :
-        {"loi", "mesure", "motion", "résolution", "décision", "enfant", "stratégie", "assemblée", "parlement"},
+        {
+            "loi",
+            "mesure",
+            "motion",
+            "résolution",
+            "décision",
+            "enfant",
+            "stratégie",
+            "assemblée",
+            "parlement",
+        },
         # Contextes où « adaptée » est beaucoup plus plausible :
-        {"vocale", "reconnaissance", "interface", "ergonomie", "solution", "version", "personne", "situation", "commande", "dictée"},
+        {
+            "vocale",
+            "reconnaissance",
+            "interface",
+            "ergonomie",
+            "solution",
+            "version",
+            "personne",
+            "situation",
+            "commande",
+            "dictée",
+        },
     ),
     (
         "adopté",
@@ -169,9 +190,7 @@ class PlausibilityArbitrator:
         linguistique et contexte, sans jamais appliquer aveuglément un remplacement hors contexte.
         """
         if not raw_text or not raw_text.strip():
-            return ArbitratedResult(
-                best_text="", ranked_alternatives=[], plausibility_score=0.0
-            )
+            return ArbitratedResult(best_text="", ranked_alternatives=[], plausibility_score=0.0)
 
         candidates = [raw_text.strip()] + [
             a.strip() for a in alternatives if a.strip() and a.strip() != raw_text.strip()
@@ -236,7 +255,9 @@ class PlausibilityArbitrator:
         for idx, cand in enumerate(candidates):
             plaus = self.score_french_plausibility(cand)
             # Pénalité de rang légère pour les alternatives secondaires de Whisper
-            acoustic_prior = acoustic_confidence if idx == 0 else max(0.3, acoustic_confidence - 0.08 * idx)
+            acoustic_prior = (
+                acoustic_confidence if idx == 0 else max(0.3, acoustic_confidence - 0.08 * idx)
+            )
             combined = 0.55 * acoustic_prior + 0.45 * plaus
             scored_candidates.append((combined, cand, plaus))
 
