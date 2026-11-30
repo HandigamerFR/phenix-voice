@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import ctypes
 from enum import Enum
 from typing import Callable
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QObject
@@ -30,11 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-GWL_EXSTYLE = -20
-WS_EX_NOACTIVATE = 0x08000000
-WS_EX_TOPMOST = 0x00000008
-WS_EX_TOOLWINDOW = 0x00000080
+from phenix_voice.os_control.plateforme import backend_systeme
 
 
 class MicState(str, Enum):
@@ -65,8 +60,8 @@ ORIGIN_LABELS: dict[str, str] = {
 STATE_STYLE_MAP: dict[MicState, tuple[str, str, str]] = {
     MicState.LOADING: (
         "#475569",
-        "⏳ Chargement GPU AMD...",
-        "Initialisation de Whisper Large-v3-Turbo (DirectML FP16)...",
+        "⏳ Chargement du moteur...",
+        "Initialisation de Whisper Large-v3-Turbo (ONNX FP16)...",
     ),
     MicState.LISTENING: (
         "#16a34a",
@@ -80,8 +75,8 @@ STATE_STYLE_MAP: dict[MicState, tuple[str, str, str]] = {
     ),
     MicState.TRANSCRIBING: (
         "#9333ea",
-        "🟣 TRANSCRIPTION GPU...",
-        "Inférence DirectML sur AMD Radeon RX 5700 XT...",
+        "🟣 TRANSCRIPTION...",
+        "Inférence Whisper ONNX en cours...",
     ),
     MicState.SLEEPING: (
         "#d97706",
@@ -860,6 +855,8 @@ class PhenixHUD(QWidget):
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        # macOS : les fenêtres Qt.Tool se masquent sinon dès que Phénix n'est plus l'application active.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
@@ -867,27 +864,13 @@ class PhenixHUD(QWidget):
         self._position_top_center()
 
     def showEvent(self, event) -> None:  # type: ignore[override]
-        """Applique le style étendu Win32 `WS_EX_NOACTIVATE` dès l'affichage de la barre."""
+        """Rend la barre non activable (Win32 `WS_EX_NOACTIVATE`, macOS panneau non activable) dès l'affichage."""
         super().showEvent(event)
-        self._enforce_win32_noactivate()
-
-    def _enforce_win32_noactivate(self) -> None:
-        """Force les drapeaux Win32 `WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` sur le HWND."""
-        hwnd = int(self.winId())
-        if hwnd:
-            ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            if self._is_noactivate:
-                user32.SetWindowLongW(
-                    hwnd,
-                    GWL_EXSTYLE,
-                    ex_style | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-                )
-            else:
-                user32.SetWindowLongW(
-                    hwnd,
-                    GWL_EXSTYLE,
-                    (ex_style & ~WS_EX_NOACTIVATE) | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-                )
+        if self._is_noactivate:
+            try:
+                backend_systeme().preparer_fenetre_flottante(self)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[hud] fenêtre flottante non appliquée : {exc!r}")
 
     def _build_ui(self) -> None:
         """Construit la carte principale de la barre HUD, la popup de symbole ambigu et le tiroir d'aide."""
@@ -996,7 +979,7 @@ class PhenixHUD(QWidget):
         )
         top_row.addWidget(self.status_badge)
 
-        self.latency_label = QLabel("GPU : AMD Radeon RX 5700 XT")
+        self.latency_label = QLabel("Moteur : Whisper ONNX")
         self.latency_label.setFont(QFont("Segoe UI", 9))
         self.latency_label.setStyleSheet("color: #94a3b8;")
         top_row.addWidget(self.latency_label, stretch=1)
@@ -1237,7 +1220,7 @@ class PhenixHUD(QWidget):
     def _apply_transcript_slot(self, text: str, latency_ms: float, alt_info: str) -> None:
         """Slot GUI : affiche le texte transcrit (tronqué à 110 car.) et la latence en millisecondes."""
         if latency_ms > 0:
-            self.latency_label.setText(f"⚡ {latency_ms:.0f} ms · AMD DirectML FP16")
+            self.latency_label.setText(f"⚡ {latency_ms:.0f} ms · ONNX FP16")
         display = text.replace("\n", " ↵ ")
         if len(display) > 110:
             display = display[:107] + "..."

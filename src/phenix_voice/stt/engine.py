@@ -1,4 +1,4 @@
-"""Moteur de transcription local Whisper accéléré sur GPU AMD via ONNX Runtime DirectML.
+"""Moteur de transcription local Whisper accéléré via ONNX Runtime (DirectML sous Windows, CoreML sous macOS).
 
 Place dans le pipeline : **étage 2** (« Moteur Acoustique Adaptatif ») — reçoit
 les segments audio validés par le VAD (étage 1) et produit les hypothèses de
@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import time
+from typing import Any
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
@@ -48,6 +49,28 @@ class TranscriptionResult:
     audio_duration_s: float = 0.0  # durée réelle du segment d'entrée (s)
     bucket_frames: int = 0  # palier de trames utilisé (voir BUCKETS_FRAMES)
     provider: str = "DmlExecutionProvider"  # backend ONNX effectivement utilisé
+
+
+def choose_execution_providers(
+    available: list[str], prefer_gpu: bool = True
+) -> tuple[list[Any], str, bool]:
+    """Choisit `(providers, fournisseur actif, IO-binding DirectML)` pour ONNX Runtime.
+
+    Ordre : DirectML (Windows) puis CPU. CoreML (macOS) n'est utilisé que sur
+    demande : sur Apple M3, les graphes FP16 à dimensions dynamiques y sont
+    plus lents que le CPU (mesure du 30/11/2026). La variable d'environnement
+    ``PHENIX_ONNX_PROVIDER`` (``dml`` | ``coreml`` | ``cpu``) force un choix.
+    """
+    forced = (os.environ.get("PHENIX_ONNX_PROVIDER") or "").strip().lower()
+    if forced == "cpu":
+        prefer_gpu = False
+    if prefer_gpu and forced in ("", "dml") and "DmlExecutionProvider" in available:
+        return ["DmlExecutionProvider", "CPUExecutionProvider"], "DmlExecutionProvider", True
+    if prefer_gpu and forced == "coreml" and "CoreMLExecutionProvider" in available:
+        # MLProgram : seul format CoreML qui exécute les graphes FP16 sur GPU/Neural Engine.
+        coreml = ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram"})
+        return [coreml, "CPUExecutionProvider"], "CoreMLExecutionProvider", False
+    return ["CPUExecutionProvider"], "CPUExecutionProvider", False
 
 
 def build_alternatives(
@@ -207,7 +230,7 @@ class WhisperDirectMLEngine:
         :param repo_id: dépôt HuggingFace du modèle Whisper (graphes ONNX fp16).
         :param language: langue par défaut du décodage (`"fr"`).
         :param cache_dir: dossier local des graphes ONNX patchés (jamais de réseau s'ils existent).
-        :param prefer_dml: tente le GPU AMD via DirectML, sinon repli CPU.
+        :param prefer_dml: tente l'accélération GPU (DirectML sous Windows, CoreML sous macOS), sinon CPU.
         :param warmup_buckets: paliers pré-compilés au démarrage (évite le pic de la 1re phrase).
         :param finetuned_dir: dossier des graphes finetunes (fusion LoRA) ; ignoré s'il est incomplet.
         """
@@ -216,17 +239,11 @@ class WhisperDirectMLEngine:
         self.cache_dir = Path(cache_dir)
         self.finetuned_dir = Path(finetuned_dir) if finetuned_dir else None
 
-        available_providers = ort.get_available_providers()
-        # DirectML = GPU AMD : choisi s'il est disponible (IO-binding activé),
+        # DirectML = GPU AMD (IO-binding activé), CoreML = GPU/Neural Engine Apple,
         # sinon repli sur le CPU pur.
-        if prefer_dml and "DmlExecutionProvider" in available_providers:
-            self.providers = ["DmlExecutionProvider", "CPUExecutionProvider"]
-            self.active_provider = "DmlExecutionProvider"
-            self.use_gpu_iobinding = True
-        else:
-            self.providers = ["CPUExecutionProvider"]
-            self.active_provider = "CPUExecutionProvider"
-            self.use_gpu_iobinding = False
+        self.providers, self.active_provider, self.use_gpu_iobinding = choose_execution_providers(
+            ort.get_available_providers(), prefer_gpu=prefer_dml
+        )
 
         # Configuration du modèle et du tokenizer (100 % hors-ligne si déjà présent sur le SSD)
         cfg_path = _resolve_local_or_download(repo_id, "config.json")
@@ -266,15 +283,30 @@ class WhisperDirectMLEngine:
                 repo_id, "onnx/decoder_with_past_model_fp16.onnx"
             )
 
-        self.enc_session = ort.InferenceSession(str(enc_path), so, providers=self.providers)
-        self.dec_session = ort.InferenceSession(dec_path, so, providers=self.providers)
-        self.dec_past_session = ort.InferenceSession(dec_past_path, so, providers=self.providers)
+        try:
+            self._create_sessions(so, enc_path, dec_path, dec_past_path)
+        except Exception as exc:
+            if self.active_provider != "CoreMLExecutionProvider":
+                raise
+            print(f"[stt] CoreML indisponible pour ce modele ({exc!r}) : repli CPU")
+            self.providers = ["CPUExecutionProvider"]
+            self.active_provider = "CPUExecutionProvider"
+            self._create_sessions(so, enc_path, dec_path, dec_past_path)
+        print(f"[stt] fournisseur ONNX : {self.active_provider}")
 
         self.dec_out_names = [o.name for o in self.dec_session.get_outputs()]
         self.dec_past_out_names = [o.name for o in self.dec_past_session.get_outputs()]
 
         if warmup_buckets:
             self._warmup(warmup_buckets)
+
+    def _create_sessions(
+        self, so: ort.SessionOptions, enc_path: Path | str, dec_path: str, dec_past_path: str
+    ) -> None:
+        """Ouvre les 3 sessions ONNX (encodeur, décodeur, décodeur avec cache) sur `self.providers`."""
+        self.enc_session = ort.InferenceSession(str(enc_path), so, providers=self.providers)
+        self.dec_session = ort.InferenceSession(dec_path, so, providers=self.providers)
+        self.dec_past_session = ort.InferenceSession(dec_past_path, so, providers=self.providers)
 
     def _resolve_model_paths(self) -> tuple[Path | None, str | None, str | None]:
         """Cherche les 3 graphes finetunes (fusion LoRA) dans ``finetuned_dir``.

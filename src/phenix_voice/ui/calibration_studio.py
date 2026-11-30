@@ -389,7 +389,7 @@ class CalibrationStudioWindow(QWidget):
 
     def _init_gpu_engine(self) -> None:
         """Charge le moteur Whisper DirectML en différé (fenêtre déjà affichée)."""
-        self.heard_label.setText("⏳ Chargement du moteur Whisper GPU AMD (DirectML FP16)...")
+        self.heard_label.setText("⏳ Chargement du moteur Whisper (ONNX FP16)...")
         QApplication.processEvents()
         self.stt_engine = WhisperDirectMLEngine()
         self.heard_label.setText(

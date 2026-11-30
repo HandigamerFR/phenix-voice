@@ -6,8 +6,9 @@
 >
 > > **Note technique** : `DirectML` est une extension de DirectX 12, donc **exclusif à Windows**. Sur Linux, ONNX Runtime utilise le backend **Vulkan** ; sur macOS, il utilise **Metal** (Apple Silicon) ou CPU. La migration vers ces backends est un chantier planifié.
 >
-> - **Windows** : le seul support actif, en développement (stade expérimental).
-> - **Linux / macOS** : cibles futures. Les briques IA (ONNX Runtime) sont déjà agnostiques, mais les couches système (capture audio, contrôle fenêtre, injection clavier) doivent être réécrites pour chaque plate-forme.
+> - **Windows** : le support principal, en développement (stade expérimental).
+> - **macOS** : portage **expérimental** (Apple Silicon) — injection `CGEvent`, HUD non activable, inférence CPU ; voir [CONTRIBUTING.md](./CONTRIBUTING.md#macos-expérimental-apple-silicon).
+> - **Linux** : cible future. Les briques IA (ONNX Runtime) sont déjà agnostiques ; il reste à écrire le backend système (`os_control/plateforme/`).
 > - **Objectif** : une unique base de code, trois plateformes, un parcours utilisateur identique.
 
 > **Statut** : en développement actif. La phase « dictée + commandes + épellation »

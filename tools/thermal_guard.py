@@ -64,7 +64,7 @@ class AdlGpuMonitor:
         """Charge atiadlxx.dll, crée le contexte ADL et repère le 1er adapter capteur."""
         try:
             dll = ctypes.WinDLL("atiadlxx.dll")
-        except OSError:
+        except (OSError, AttributeError):  # AttributeError : pas de WinDLL hors Windows
             return
 
         malloc_cb = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_int)

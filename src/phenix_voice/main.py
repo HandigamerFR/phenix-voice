@@ -5,7 +5,6 @@ Correction Anti-Dérive & Contrôle Micro 3 États sans conflit avec Dragon).
 from __future__ import annotations
 
 import argparse
-import ctypes
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -29,6 +28,7 @@ from phenix_voice.audio.capture import MicrophoneCapture
 from phenix_voice.audio.fingerprints import AcousticCommandProtector
 from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
+from phenix_voice.os_control.plateforme import backend_systeme
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.postprocess.coherence import is_textual_only_correction, build_contextual_prompt
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
@@ -48,9 +48,6 @@ from phenix_voice.postprocess.punctuation import (
 )
 from phenix_voice.stt.engine import WhisperDirectMLEngine
 from phenix_voice.ui.hud import MicState, PhenixHUD
-
-# Chargé après tous les imports : `ctypes.WinDLL` n'est qu'un handle Win32 utilisé par les handlers.
-user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 # En mode épellation, la fenêtre n'écoute QUE les lettres / chiffres / symboles /
 # espace (DICTATION convertie en alphabet radio) + la commande de sortie, la
@@ -231,6 +228,18 @@ class PhenixVoiceController:
             self.injection_logger.log_action("snapshot_created", label="demarrage")
         except Exception as e:
             self.injection_logger.log_action("snapshot_failed", label="demarrage", error=repr(e))
+        try:
+            self._missing_permissions = backend_systeme().autorisations_manquantes()
+        except Exception as e:
+            self._missing_permissions = []
+            self.injection_logger.log_action("permissions_check_failed", error=repr(e))
+        if self._missing_permissions:
+            print(
+                "[plateforme] autorisations manquantes : " + " ; ".join(self._missing_permissions)
+            )
+            self.injection_logger.log_action(
+                "permissions_missing", missing=self._missing_permissions
+            )
         self._stt_thread.start()
 
     def _on_cursor_moved(self, source: str = "unknown", **details) -> None:
@@ -406,13 +415,7 @@ class PhenixVoiceController:
             self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
             return
         # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter la correction même si le HUD prend le focus
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
-                self._correction_target_hwnd = fg
-        except Exception:
-            pass
+        self._remember_correction_target()
         self._correction_open = True
         self._learn_on_correction = True
         self._pending_correction_text = last.injected_text.strip()
@@ -496,13 +499,7 @@ class PhenixVoiceController:
             return
         replacement = last.alternatives[idx]
         # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter après validation
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
-                self._correction_target_hwnd = fg
-        except Exception:
-            pass
+        self._remember_correction_target()
         self._correction_open = True
         self._pending_correction_text = replacement
         self.hud.show_correction_panel(
@@ -675,16 +672,22 @@ class PhenixVoiceController:
             )
         return f"{state}<br><br>{cmds}"
 
+    def _remember_correction_target(self) -> None:
+        """Mémorise la fenêtre/application au premier plan (hors HUD) comme cible de la correction."""
+        try:
+            hud_id = int(self.hud.winId()) if self.hud is not None else 0
+            target = backend_systeme().cible_premier_plan(exclure=hud_id)
+            if target:
+                self._correction_target_hwnd = target
+        except Exception:
+            pass
+
     def _restore_correction_target_focus(self) -> None:
-        """Redonne le focus Win32 à la fenêtre active lors de l'ouverture de « Corriger ça » avant d'injecter."""
+        """Redonne le focus à la fenêtre active lors de l'ouverture de « Corriger ça » avant d'injecter."""
         hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
         if hwnd:
             try:
-                for _ in range(3):
-                    user32.SetForegroundWindow(hwnd)
-                    time.sleep(0.04)
-                    if int(user32.GetForegroundWindow() or 0) == hwnd:
-                        break
+                backend_systeme().activer_cible(hwnd)
             except Exception:
                 pass
 
@@ -823,6 +826,14 @@ class PhenixVoiceController:
                 )
                 self.injection_logger.log_action(
                     "initial_state", muted=False, sleeping=False, spelling_mode=self._spelling_mode
+                )
+            missing = getattr(self, "_missing_permissions", [])
+            if missing:
+                self.hud.set_transcript(
+                    "⚠️ Autorisation système manquante : "
+                    + " ; ".join(missing)
+                    + " — Réglages Système > Confidentialité et sécurité, puis relancer Phénix",
+                    0.0,
                 )
         except Exception as e:
             self.injection_logger.log_action(
@@ -1506,7 +1517,7 @@ _INTENT_HANDLERS = {
 def main() -> None:
     """Point d'entrée CLI de Phénix Voice : parse les options, lance le contrôleur et la boucle Qt."""
     parser = argparse.ArgumentParser(
-        description="Phénix Voice — Dictée universelle adaptative accélérée sur GPU AMD"
+        description="Phénix Voice — Dictée universelle adaptative 100 % locale"
     )
     parser.add_argument(
         "--model",

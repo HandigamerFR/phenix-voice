@@ -160,6 +160,8 @@ def test_validation_auto_starts_the_next_recording_without_click(
     monkeypatch.setattr(cs.sd, "InputStream", make_stream)
     monkeypatch.setattr(cs.sd, "play", lambda *a, **k: None)
     monkeypatch.setattr(cs.sd, "stop", lambda *a, **k: None)
+    # Sinon Whisper se charge pendant qWait et bloque la boucle Qt (CPU : > 10 s).
+    monkeypatch.setattr(cs.CalibrationStudioWindow, "_init_gpu_engine", lambda self: None)
 
     win = cs.CalibrationStudioWindow(output_dir=tmp_path / "calib")
     try:

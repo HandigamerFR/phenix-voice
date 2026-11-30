@@ -18,7 +18,6 @@ et booléens de succès (`create_snapshot`, `restore_snapshot`).
 
 from __future__ import annotations
 
-import ctypes
 import json
 import shutil
 import time
@@ -28,10 +27,7 @@ from pathlib import Path
 import numpy as np
 import wave
 
-try:
-    _user32 = ctypes.WinDLL("user32", use_last_error=True)
-except Exception:
-    _user32 = None
+from phenix_voice.os_control.plateforme import backend_systeme
 
 
 @dataclass
@@ -234,16 +230,9 @@ class SessionTraceLogger:
 
 
 def _get_foreground_window_info() -> tuple[int, str]:
-    """HWND + titre de la fenêtre au premier plan (repli `(0, "")` hors Windows/erreur)."""
-    if _user32 is None:
-        return 0, ""
+    """Cible + titre de la fenêtre/application au premier plan (repli `(0, "")` si indisponible)."""
     try:
-        hwnd = int(_user32.GetForegroundWindow() or 0)
-        if not hwnd:
-            return 0, ""
-        buf = ctypes.create_unicode_buffer(512)
-        _user32.GetWindowTextW(hwnd, buf, 512)
-        return hwnd, (buf.value or "").strip()
+        return backend_systeme().infos_premier_plan()
     except Exception:
         return 0, ""
 

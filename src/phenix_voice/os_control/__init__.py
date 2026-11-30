@@ -1,11 +1,12 @@
-"""Contrôle Windows : injection directe SendInput, Shadow Buffer, UI Automation et raccourcis.
+"""Contrôle système : injection clavier directe, Shadow Buffer et raccourcis.
 
 Place dans le pipeline : couche système du bas niveau, consommée par le
 contrôleur après arbitrage des intentions. Elle écrit le texte dicté dans la
-fenêtre cible (`injector.py`), écoute les raccourcis clavier physiques
-(`hotkeys.py`) et fournit les utilitaires d'accès aux fenêtres Windows.
+fenêtre cible via le backend de `plateforme/` (Windows : `injector.py`
+SendInput ; macOS : CGEvent Quartz) et écoute les raccourcis clavier
+physiques (`hotkeys.py`).
 
 Entrées : texte/intentions arbitrés et événements clavier/souris système.
-Sorties : événements Win32 injectés (clavier, fenêtres) et rappels `on_*`
-vers le contrôleur. Module Windows uniquement (import ctypes/win32).
+Sorties : événements clavier injectés et rappels `on_*` vers le contrôleur.
+Seuls `injector.py` et `plateforme/_win32.py` sont propres à Windows.
 """

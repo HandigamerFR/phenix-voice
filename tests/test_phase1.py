@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import wave
 from pathlib import Path
 import numpy as np
@@ -75,17 +76,28 @@ def test_silero_vad_and_amd_gpu_transcription(
     tmp_path: Path, shared_engine: WhisperDirectMLEngine
 ) -> None:
     wav_path = tmp_path / "sample_fr.wav"
-    ps_cmd = (
-        "Add-Type -AssemblyName System.Speech; "
-        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        "$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, "
-        "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, "
-        "[System.Speech.AudioFormat.AudioChannel]::Mono); "
-        f"$s.SetOutputToWaveFile('{wav_path}', $f); "
-        "$s.Speak('Bonjour, je dicte directement dans la fenêtre active.'); "
-        "$s.Dispose()"
-    )
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
+    sentence = "Bonjour, je dicte directement dans la fenêtre active."
+    if sys.platform == "win32":
+        ps_cmd = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, "
+            "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, "
+            "[System.Speech.AudioFormat.AudioChannel]::Mono); "
+            f"$s.SetOutputToWaveFile('{wav_path}', $f); "
+            f"$s.Speak('{sentence}'); "
+            "$s.Dispose()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
+        expected_words = ("dicte", "active")
+    elif sys.platform == "darwin":
+        say_cmd = ["say", "-v", "Thomas", "-o", str(wav_path), "--data-format=LEI16@16000"]
+        if subprocess.run([*say_cmd, sentence], check=False).returncode != 0:
+            pytest.skip("Voix française macOS « Thomas » indisponible")
+        # La voix Thomas fait entendre « je dis que » à Whisper.
+        expected_words = ("fenêtre", "active")
+    else:
+        pytest.skip("Aucune synthèse vocale française disponible sur cette plate-forme")
 
     with wave.open(str(wav_path), "rb") as wf:
         pcm = (
@@ -110,13 +122,14 @@ def test_silero_vad_and_amd_gpu_transcription(
     assert len(segments) >= 1, "Silero VAD doit extraire au moins un segment de parole"
 
     engine = shared_engine
-    assert engine.active_provider == "DmlExecutionProvider"
-
-    # Transcription sur la Radeon RX 5700 XT
     result = engine.transcribe(pcm)
-    assert "dicte" in result.text.lower()
-    assert "active" in result.text.lower()
-    assert result.total_ms < 850.0, f"Latence GPU trop élevée : {result.total_ms:.1f} ms"
+    for word in expected_words:
+        assert word in result.text.lower()
+
+    if sys.platform == "win32":
+        # Transcription sur la Radeon RX 5700 XT
+        assert engine.active_provider == "DmlExecutionProvider"
+        assert result.total_ms < 850.0, f"Latence GPU trop élevée : {result.total_ms:.1f} ms"
 
 
 def test_user_voice_calibration_samples_if_present(

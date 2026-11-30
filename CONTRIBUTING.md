@@ -45,6 +45,26 @@ Lancer l'application :
 .\Lancer_Phenix_Voice.bat
 ```
 
+### macOS (expérimental, Apple Silicon)
+
+```bash
+git clone https://github.com/HandigamerFR/phenix-voice.git
+cd phenix-voice
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+./Lancer_Phenix_Voice.command
+```
+
+- **Autorisations** (Réglages Système > Confidentialité et sécurité), à accorder au
+  programme qui lance Python (Terminal, iTerm, VS Code…) puis relancer : **Accessibilité**
+  (écrire dans les autres applications), **Surveillance de l'entrée** (F8/F9, clics),
+  **Microphone**. Le HUD signale celles qui manquent.
+- **F8/F9** : sur un clavier Mac, maintenir **Fn** (ou activer « Utiliser F1, F2… comme
+  touches de fonction standard »).
+- **Performance** : inférence sur CPU par défaut (≈ 6 s par phrase sur M3 avec
+  large-v3-turbo). `PHENIX_ONNX_PROVIDER=coreml` force CoreML (plus lent aujourd'hui).
+
 > **Remarque** : les modèles ONNX et les adaptateurs LoRA ne sont pas inclus dans
 > le dépôt (trop lourds). Voir [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 > pour les télécharger. Les tests unitaires, eux, tournent sans modèle.
