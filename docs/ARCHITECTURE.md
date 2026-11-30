@@ -7,7 +7,7 @@
   - **CPU** : AMD Ryzen 7 3700X (8 cœurs / 16 threads)
   - **RAM** : 16 Go
   - **GPU** : **AMD Radeon RX 5700 XT (8 Go VRAM)** sous Windows (win32)
-- **Cible de diffusion** : Tout PC Windows moderne de gamme moyenne (GPU AMD, Intel ou NVIDIA, ou CPU multi-cœurs).
+- **Cible de diffusion** : actuellement **Windows** (plateforme active, stade expérimental). Objectif : portage **Linux et macOS** — voir la section **« Portage Linux/macOS »** (§3.4) et les issues #19/#22.
 - **Règle d'or matérielle** : **Aucune dépendance exclusive à NVIDIA CUDA**. Toute la chaîne d'inférence et d'entraînement local doit fonctionner via **Vulkan**, **DirectML (ONNX Runtime / PyTorch-DirectML)** ou CPU optimisé (AVX2).
 
 ### 1.2 Objectifs de performance
@@ -94,6 +94,11 @@
     - *Phénix Studio* : Fenêtre principale pour l'étalonnage vocal, le dictionnaire $A \rightarrow B$, le vocabulaire, l'import de mails, les macros et la gestion des *Snapshots* du profil.
 - **Stockage Local** :
   - Base **SQLite** locale (`user_data/profile.db`) + stockage structuré des extraits audio validés (`user_data/samples/*.wav`) et des snapshots de profil (`user_data/snapshots/`).
+
+### 3.4 Portage Linux/macOS (objectif, pas encore-opérationnel)
+- **Portable dès aujourd'hui** (pur Python, aucun appel système Windows) : `audio/`, `stt/`, `postprocess/`, la plupart des tests. Un contributeur sous Linux/macOS peut travailler dessus sans installer l'application.
+- **Windows-specific (à portage)** : `os_control/injector.py` (`SendInput`), `os_control/hotkeys.py` et `main.py` (`GetForegroundWindow`), le drapeau `WS_EX_NOACTIVATE` du HUD, et la dépendance `onnxruntime-directml` (wheels Windows uniquement).
+- **Cibles** : Linux issue #19 (cartographie + packaging conditionnel + repli `onnxruntime` CPU/Vulkan), macOS issue #22 (injection `CGEvent` + permissions Accessibilité/TCC, `onnxruntime` CPU/Metal).
 
 ---
 

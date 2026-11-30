@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "phenix-voice"
 version = "0.1.0"
-description = "Reconnaissance vocale adaptative locale et contrôle Windows sans boîte de dictée, pensée pour les voix dysarthriques et atypiques"
+description = "Reconnaissance vocale adaptative 100 % locale et dictée universelle pour voix dysarthriques ; actuellement sous Windows, portage Linux/macOS en cours"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = { text = "GPL-3.0-only" }

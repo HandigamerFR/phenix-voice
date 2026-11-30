@@ -21,8 +21,15 @@ toute contribution doit garder cet usage au centre.
 
 ## Mise en place
 
-Prérequis : **Windows 10/11**, **Python 3.11 ou 3.12** (pas de CUDA nécessaire —
+Prérequis (plateforme active) : **Windows 10/11**, **Python 3.11 ou 3.12** (pas de CUDA nécessaire —
 le projet tourne en DirectML/ONNX, compatible AMD/Intel/NVIDIA).
+
+> **Plateformes** : Phénix Voice fonctionne **pour l'instant sous Windows**, mais le
+> projet vise le portage **Linux et macOS** (issues [#19](https://github.com/HandigamerFR/phenix-voice/issues/19)
+> et [#22](https://github.com/HandigamerFR/phenix-voice/issues/22)). Si vous êtes sous Linux
+> ou macOS, vous pouvez déjà contribuer **sans installer l'application** : `audio/`,
+> `stt/` et `postprocess/` sont du pur Python, et la CI (#1) tourne sur tous les OS.
+> Seules les couches système (`os_control/`, focus du HUD) sont Windows-specific.
 
 ```powershell
 git clone https://github.com/HandigamerFR/phenix-voice.git

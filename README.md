@@ -1,6 +1,6 @@
 # Phénix Voice (`phenix-voice`) 🔥🎙️
 
-**Phénix Voice** est une solution moderne de reconnaissance vocale, de dictée universelle et de contrôle de Windows **100 % locale**, pensée pour s'adapter aux voix atypiques ou dysarthriques et remplacer avantageusement *Dragon NaturallySpeaking*.
+**Phénix Voice** est une solution moderne de reconnaissance vocale, de dictée universelle et de contrôle du PC **100 % locale**, pensée pour s'adapter aux voix atypiques ou dysarthriques et remplacer avantageusement *Dragon NaturallySpeaking*. Fonctionne **pour l'instant sous Windows** ; le projet vise le portage **Linux et macOS**.
 
 > **Vue d'ensemble** : Le projet est **actuellement développé et testé uniquement sur Windows** (architecture win32, `SendInput`, `UI Automation`). Windows est la plateforme qui a commencé, mais elle n'est pas encore stable ni en production.
 >
@@ -11,7 +11,9 @@
 > - **Objectif** : une unique base de code, trois plateformes, un parcours utilisateur identique.
 
 > **Statut** : en développement actif. La phase « dictée + commandes + épellation »
-> est fonctionnelle et testée en conditions réelles ; le projet recherche des
+> est fonctionnelle et testée en conditions réelles ; **pour l'instant sous Windows**,
+> avec l'objectif de rendre l'application disponible aussi sous **Linux et macOS**
+> (voir [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), section « Portage »). Le projet recherche des
 > contributeurs — voir [CONTRIBUTING.md](./CONTRIBUTING.md).
 >
 > **Transparence** : le code a été écrit **intégralement par une IA** — je ne
