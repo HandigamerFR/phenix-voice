@@ -14,11 +14,41 @@ première et F8 ne changeait jamais l'état. Le doublon venait de
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
+import pytest
 from pynput import keyboard
 
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS PyObjC listener initialization")
+def test_macos_accessibility_function_is_loaded_before_listeners_start(monkeypatch) -> None:
+    from pynput._util import darwin
+    from phenix_voice.os_control import hotkeys
+
+    events = []
+
+    class FakeServices:
+        @property
+        def AXIsProcessTrusted(self):
+            events.append("load")
+            return lambda: True
+
+    class FakeListener:
+        def __init__(self, **kwargs):
+            self.daemon = False
+
+        def start(self):
+            events.append("start")
+
+    monkeypatch.setattr(darwin, "HIServices", FakeServices())
+    monkeypatch.setattr(hotkeys.keyboard, "Listener", FakeListener)
+    monkeypatch.setattr(hotkeys.mouse, "Listener", FakeListener)
+    monitor = GlobalInputMonitor(on_toggle_mute=lambda **kwargs: None)
+    monitor.start()
+    assert events == ["load", "start", "start"]
 
 
 def test_f8_and_f9_dispatch_to_the_right_callback() -> None:

@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import sys
 
-from phenix_voice.os_control.plateforme.base import BackendSysteme
+from phenix_voice.os_control.plateforme.base import SystemBackend
 
-_backend: BackendSysteme | None = None
+_backend: SystemBackend | None = None
 
 
-def _charger_backend() -> BackendSysteme:
+def _load_backend() -> SystemBackend:
     """Instancie le backend adapté à `sys.platform`."""
     if sys.platform == "win32":
         from phenix_voice.os_control.plateforme._win32 import BackendWin32
@@ -24,15 +24,15 @@ def _charger_backend() -> BackendSysteme:
 
         return BackendMacOS()
     print(f"[plateforme] {sys.platform} non porté : injection clavier désactivée")
-    return BackendSysteme()
+    return SystemBackend()
 
 
-def backend_systeme() -> BackendSysteme:
+def system_backend() -> SystemBackend:
     """Backend système partagé (créé au premier appel)."""
     global _backend
     if _backend is None:
-        _backend = _charger_backend()
+        _backend = _load_backend()
     return _backend
 
 
-__all__ = ["BackendSysteme", "backend_systeme"]
+__all__ = ["SystemBackend", "system_backend"]

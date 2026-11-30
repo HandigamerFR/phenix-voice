@@ -707,6 +707,11 @@ Deux échecs répertoriés par l'utilisateur, diagnostic mené sur `logs/injecti
 - **Note coût** : l'utilisateur a demandé de **limiter les appels d'outils** (jetons) — Browse est utile mais coûteux ; privilégier le travail en local, navigateur seulement si nécessaire.
 - **Reste** : valider la publication du message de correction ; puis reprendre les issues (ordre choisi : doc + nouvelles issues d'abord, ensuite #18 ou #2).
 
+### 26. Correctif des écouteurs macOS (30/11)
+- Résolution anticipée de `AXIsProcessTrusted` avant le démarrage des threads clavier et souris pour éviter une concurrence lors du chargement paresseux de PyObjC.
+- Identifiants de la couche système et de ses tests renommés en anglais ; messages utilisateur conservés en français.
+- Validation : 193 tests réussis, 3 ignorés ; les écouteurs démarrent, mais leur fonctionnement réel nécessite les autorisations macOS.
+
 ### 25. Issue #22 — Portage macOS (30/11, branche locale `feat/portage-macos`)
 - **Objectif** : faire tourner Phénix Voice sur un Mac Apple Silicon (M3) sans changer le comportement Windows.
 - **Couche plate-forme `os_control/plateforme/`** : interface `BackendSysteme` (`envoyer_texte`, `envoyer_retours_arriere`, `selectionner_vers_gauche`, `cible_premier_plan`, `activer_cible`, `infos_premier_plan`, `preparer_fenetre_flottante`, `autorisations_manquantes`), chargée paresseusement selon `sys.platform` :

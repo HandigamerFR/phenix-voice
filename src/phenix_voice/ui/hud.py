@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from phenix_voice.os_control.plateforme import backend_systeme
+from phenix_voice.os_control.plateforme import system_backend
 
 
 class MicState(str, Enum):
@@ -868,7 +868,7 @@ class PhenixHUD(QWidget):
         super().showEvent(event)
         if self._is_noactivate:
             try:
-                backend_systeme().preparer_fenetre_flottante(self)
+                system_backend().prepare_floating_window(self)
             except Exception as exc:  # noqa: BLE001
                 print(f"[hud] fenêtre flottante non appliquée : {exc!r}")
 

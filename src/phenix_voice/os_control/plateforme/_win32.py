@@ -23,7 +23,7 @@ from phenix_voice.os_control.injector import (
     send_text_via_messages,
     user32,
 )
-from phenix_voice.os_control.plateforme.base import BackendSysteme
+from phenix_voice.os_control.plateforme.base import SystemBackend
 
 VK_LEFT = 0x25
 VK_SHIFT = 0x10
@@ -34,7 +34,7 @@ WS_EX_TOPMOST = 0x00000008
 WS_EX_TOOLWINDOW = 0x00000080
 
 
-def _envoyer_par_lots(events: list[INPUT], batch_size: int = 64) -> dict:
+def _send_batches(events: list[INPUT], batch_size: int = 64) -> dict:
     """Envoie les événements `SendInput` par lots de 64 pour éviter toute saturation de la file Win32."""
     requested = len(events)
     inserted_total = 0
@@ -53,19 +53,19 @@ def _envoyer_par_lots(events: list[INPUT], batch_size: int = 64) -> dict:
     }
 
 
-class BackendWin32(BackendSysteme):
+class BackendWin32(SystemBackend):
     """Injection Win32 (SendInput, repli messages pour le Bloc-notes Win11) et focus HWND."""
 
-    nom = "win32"
+    name = "win32"
 
-    def envoyer_texte(self, texte: str) -> dict:
-        """Injecte `texte` via le chemin adapté à la fenêtre cible (`messages` pour Notepad Win11, sinon `SendInput`)."""
+    def send_text(self, text: str) -> dict:
+        """Injecte `text` via le chemin adapté à la fenêtre cible (`messages` pour Notepad Win11, sinon `SendInput`)."""
         path = choose_send_path()
         target_hwnd = int(user32.GetForegroundWindow() or 0)
         target_class = get_window_class_name(target_hwnd)
 
         if path == "messages":
-            result = send_text_via_messages(texte, target_hwnd)
+            result = send_text_via_messages(text, target_hwnd)
             if result.get("ok"):
                 msgs = int(result.get("message_count", 0))
                 return {
@@ -84,7 +84,7 @@ class BackendWin32(BackendSysteme):
             fallback_reason = None
 
         events: list[INPUT] = []
-        for ch in texte:
+        for ch in text:
             if ch == "\r":
                 continue
             if ch == "\n":
@@ -95,7 +95,7 @@ class BackendWin32(BackendSysteme):
                     code_unit = int.from_bytes(raw[i : i + 2], byteorder="little")
                     events.extend(_make_unicode_events(code_unit))
 
-        send_stats = _envoyer_par_lots(events)
+        send_stats = _send_batches(events)
         send_stats["target_class"] = target_class
         if path == "messages":
             send_stats["send_path"] = "sendinput_fallback"
@@ -104,14 +104,14 @@ class BackendWin32(BackendSysteme):
             send_stats["send_path"] = "sendinput"
         return send_stats
 
-    def envoyer_retours_arriere(self, nombre: int) -> dict:
-        """Envoie `nombre` retours arrière (`VK_BACK`) par le même chemin que `envoyer_texte`."""
+    def send_backspaces(self, count: int) -> dict:
+        """Envoie `count` retours arrière (`VK_BACK`) par le même chemin que `send_text`."""
         path = choose_send_path()
         target_hwnd = int(user32.GetForegroundWindow() or 0)
         target_class = get_window_class_name(target_hwnd)
 
         if path == "messages":
-            result = send_backspaces_via_messages(nombre, target_hwnd)
+            result = send_backspaces_via_messages(count, target_hwnd)
             if result.get("ok"):
                 msgs = int(result.get("message_count", 0))
                 return {
@@ -129,9 +129,9 @@ class BackendWin32(BackendSysteme):
             fallback_reason = None
 
         events: list[INPUT] = []
-        for _ in range(nombre):
+        for _ in range(count):
             events.extend(_make_vk_events(VK_BACK))
-        send_stats = _envoyer_par_lots(events)
+        send_stats = _send_batches(events)
         send_stats["target_class"] = target_class
         if path == "messages":
             send_stats["send_path"] = "sendinput_fallback"
@@ -140,35 +140,35 @@ class BackendWin32(BackendSysteme):
             send_stats["send_path"] = "sendinput"
         return send_stats
 
-    def selectionner_vers_gauche(self, deplacements: int, longueur: int) -> dict:
-        """`Left` × `deplacements` puis `Shift + Left` × `longueur` en SendInput."""
+    def select_left(self, movements: int, length: int) -> dict:
+        """`Left` × `movements` puis `Shift + Left` × `length` en SendInput."""
         events: list[INPUT] = []
-        for _ in range(deplacements):
+        for _ in range(movements):
             events.extend(_make_vk_events(VK_LEFT))
         shift_down, shift_up = _make_vk_events(VK_SHIFT)
         events.append(shift_down)
-        for _ in range(longueur):
+        for _ in range(length):
             events.extend(_make_vk_events(VK_LEFT))
         events.append(shift_up)
-        send_stats = _envoyer_par_lots(events)
+        send_stats = _send_batches(events)
         send_stats["send_path"] = "sendinput"
         return send_stats
 
-    def cible_premier_plan(self, exclure: int = 0) -> int:
-        """HWND au premier plan, sauf s'il s'agit du HUD (`exclure`)."""
+    def foreground_target(self, exclude: int = 0) -> int:
+        """HWND au premier plan, sauf s'il s'agit du HUD (`exclude`)."""
         fg = int(user32.GetForegroundWindow() or 0)
-        return fg if fg and fg != exclure else 0
+        return fg if fg and fg != exclude else 0
 
-    def activer_cible(self, cible: int) -> bool:
+    def activate_target(self, target: int) -> bool:
         """`SetForegroundWindow` (3 essais espacés de 40 ms)."""
         for _ in range(3):
-            user32.SetForegroundWindow(cible)
+            user32.SetForegroundWindow(target)
             time.sleep(0.04)
-            if int(user32.GetForegroundWindow() or 0) == cible:
+            if int(user32.GetForegroundWindow() or 0) == target:
                 return True
         return False
 
-    def infos_premier_plan(self) -> tuple[int, str]:
+    def foreground_info(self) -> tuple[int, str]:
         """HWND + titre de la fenêtre au premier plan."""
         hwnd = int(user32.GetForegroundWindow() or 0)
         if not hwnd:
@@ -177,7 +177,7 @@ class BackendWin32(BackendSysteme):
         user32.GetWindowTextW(hwnd, buf, 512)
         return hwnd, (buf.value or "").strip()
 
-    def preparer_fenetre_flottante(self, widget: Any) -> None:
+    def prepare_floating_window(self, widget: Any) -> None:
         """Force `WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` sur le HWND du widget."""
         hwnd = int(widget.winId())
         if hwnd:

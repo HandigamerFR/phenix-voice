@@ -21,7 +21,7 @@ import AppKit
 import objc
 import Quartz
 
-from phenix_voice.os_control.plateforme.base import BackendSysteme
+from phenix_voice.os_control.plateforme.base import SystemBackend
 
 # Codes de touches virtuelles macOS (Carbon, HIToolbox/Events.h).
 KVK_ANSI_A = 0x00
@@ -30,95 +30,95 @@ KVK_DELETE = 0x33
 KVK_LEFT_ARROW = 0x7B
 
 # Drapeaux portés par les vraies flèches du clavier ; certaines applications les attendent.
-_DRAPEAUX_FLECHE = Quartz.kCGEventFlagMaskNumericPad | Quartz.kCGEventFlagMaskSecondaryFn
+_ARROW_FLAGS = Quartz.kCGEventFlagMaskNumericPad | Quartz.kCGEventFlagMaskSecondaryFn
 # Sans pause, certaines applications (Electron, navigateurs) perdent des caractères.
-_PAUSE_ENTRE_TOUCHES_S = 0.001
+_KEY_DELAY_SECONDS = 0.001
 
 
-def _poster_touche(code: int, drapeaux: int = 0, texte: str | None = None) -> int:
+def _post_key(code: int, flags: int = 0, text: str | None = None) -> int:
     """Poste appui + relâchement de la touche `code` ; renvoie le nombre d'événements créés."""
-    postes = 0
-    for appui in (True, False):
-        ev = Quartz.CGEventCreateKeyboardEvent(None, code, appui)
+    posted = 0
+    for pressed in (True, False):
+        ev = Quartz.CGEventCreateKeyboardEvent(None, code, pressed)
         if ev is None:
             break
         # Drapeaux explicites : n'hérite pas d'un modificateur tenu (ex. Fn pour F8).
-        Quartz.CGEventSetFlags(ev, drapeaux)
-        if texte is not None:
-            unites_utf16 = len(texte.encode("utf-16-le")) // 2
-            Quartz.CGEventKeyboardSetUnicodeString(ev, unites_utf16, texte)
+        Quartz.CGEventSetFlags(ev, flags)
+        if text is not None:
+            utf16_units = len(text.encode("utf-16-le")) // 2
+            Quartz.CGEventKeyboardSetUnicodeString(ev, utf16_units, text)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
-        postes += 1
-    time.sleep(_PAUSE_ENTRE_TOUCHES_S)
-    return postes
+        posted += 1
+    time.sleep(_KEY_DELAY_SECONDS)
+    return posted
 
 
-def _pid_fenetre_premier_plan() -> int:
+def _foreground_window_pid() -> int:
     """PID propriétaire de la fenêtre normale la plus en avant (interroge le WindowServer en direct)."""
     options = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
-    fenetres = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
-    for info in fenetres:
+    windows = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+    for info in windows:
         if int(info.get(Quartz.kCGWindowLayer, -1)) == 0:
             return int(info.get(Quartz.kCGWindowOwnerPID, 0) or 0)
     return 0
 
 
-class BackendMacOS(BackendSysteme):
+class BackendMacOS(SystemBackend):
     """Injection CGEvent Unicode et focus par PID d'application."""
 
-    nom = "macos"
+    name = "macos"
 
-    def _stats_envoi(self, demandes: int, crees: int) -> dict:
+    def _send_stats(self, requested: int, created: int) -> dict:
         """Métriques au format du backend Windows (+ application cible)."""
-        autorise = bool(Quartz.CGPreflightPostEventAccess())
-        inseres = crees if autorise else 0
+        authorized = bool(Quartz.CGPreflightPostEventAccess())
+        inserted = created if authorized else 0
         stats: dict = {
-            "events_requested": demandes,
-            "events_inserted": inseres,
-            "send_ok": inseres == demandes,
-            "batch_count": 1 if demandes else 0,
-            "batch_results": [[demandes, inseres]] if demandes else [],
+            "events_requested": requested,
+            "events_inserted": inserted,
+            "send_ok": inserted == requested,
+            "batch_count": 1 if requested else 0,
+            "batch_results": [[requested, inserted]] if requested else [],
             "send_path": "cgevent",
-            "target_class": self.infos_premier_plan()[1],
+            "target_class": self.foreground_info()[1],
         }
-        if not autorise:
+        if not authorized:
             stats["send_error"] = "accessibilite_refusee"
         return stats
 
-    def envoyer_texte(self, texte: str) -> dict:
+    def send_text(self, text: str) -> dict:
         """Un événement Unicode par caractère ; `\\n` devient la touche Retour."""
-        demandes = crees = 0
-        for ch in texte:
+        requested = created = 0
+        for ch in text:
             if ch == "\r":
                 continue
-            demandes += 2
+            requested += 2
             if ch == "\n":
-                crees += _poster_touche(KVK_RETURN)
+                created += _post_key(KVK_RETURN)
             else:
-                crees += _poster_touche(KVK_ANSI_A, texte=ch)
-        return self._stats_envoi(demandes, crees)
+                created += _post_key(KVK_ANSI_A, text=ch)
+        return self._send_stats(requested, created)
 
-    def envoyer_retours_arriere(self, nombre: int) -> dict:
-        """`nombre` pressions sur la touche Effacement (retour arrière)."""
-        crees = sum(_poster_touche(KVK_DELETE) for _ in range(nombre))
-        return self._stats_envoi(2 * nombre, crees)
+    def send_backspaces(self, count: int) -> dict:
+        """`count` pressions sur la touche Effacement (retour arrière)."""
+        created = sum(_post_key(KVK_DELETE) for _ in range(count))
+        return self._send_stats(2 * count, created)
 
-    def selectionner_vers_gauche(self, deplacements: int, longueur: int) -> dict:
-        """Flèche gauche × `deplacements`, puis Maj + Flèche gauche × `longueur`."""
-        crees = sum(_poster_touche(KVK_LEFT_ARROW, _DRAPEAUX_FLECHE) for _ in range(deplacements))
-        maj = _DRAPEAUX_FLECHE | Quartz.kCGEventFlagMaskShift
-        crees += sum(_poster_touche(KVK_LEFT_ARROW, maj) for _ in range(longueur))
-        return self._stats_envoi(2 * (deplacements + longueur), crees)
+    def select_left(self, movements: int, length: int) -> dict:
+        """Flèche gauche × `movements`, puis Maj + Flèche gauche × `length`."""
+        created = sum(_post_key(KVK_LEFT_ARROW, _ARROW_FLAGS) for _ in range(movements))
+        shift_flags = _ARROW_FLAGS | Quartz.kCGEventFlagMaskShift
+        created += sum(_post_key(KVK_LEFT_ARROW, shift_flags) for _ in range(length))
+        return self._send_stats(2 * (movements + length), created)
 
-    def cible_premier_plan(self, exclure: int = 0) -> int:
+    def foreground_target(self, exclude: int = 0) -> int:
         """PID de l'application active, 0 si c'est Phénix Voice lui-même."""
         app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         pid = int(app.processIdentifier()) if app is not None else 0
         return pid if pid and pid != os.getpid() else 0
 
-    def activer_cible(self, cible: int) -> bool:
-        """Réactive l'application `cible` et attend que le WindowServer la place devant (≤ 300 ms)."""
-        app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(cible)
+    def activate_target(self, target: int) -> bool:
+        """Réactive l'application `target` et attend que le WindowServer la place devant (≤ 300 ms)."""
+        app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(target)
         if app is None:
             return False
         nsapp = AppKit.NSApplication.sharedApplication()
@@ -127,45 +127,45 @@ class BackendMacOS(BackendSysteme):
             nsapp.yieldActivationToApplication_(app)
         app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
         for _ in range(10):
-            if _pid_fenetre_premier_plan() == cible:
+            if _foreground_window_pid() == target:
                 # Laisse la fenêtre clé reprendre le focus clavier avant l'injection.
                 time.sleep(0.05)
                 return True
             time.sleep(0.03)
         return False
 
-    def infos_premier_plan(self) -> tuple[int, str]:
+    def foreground_info(self) -> tuple[int, str]:
         """PID + nom de l'application active (le titre de fenêtre exigerait l'Enregistrement d'écran)."""
         app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is None:
             return 0, ""
         return int(app.processIdentifier()), str(app.localizedName() or "")
 
-    def preparer_fenetre_flottante(self, widget: Any) -> None:
+    def prepare_floating_window(self, widget: Any) -> None:
         """Panneau non activable, visible sur tous les bureaux et même quand Phénix n'est pas actif.
 
         Le niveau « au premier plan » est déjà posé par Qt (`WindowStaysOnTopHint`).
         """
-        vue = objc.objc_object(c_void_p=int(widget.winId()))
-        fenetre = vue.window()
-        if fenetre is None:
+        view = objc.objc_object(c_void_p=int(widget.winId()))
+        window = view.window()
+        if window is None:
             return
-        if fenetre.isKindOfClass_(AppKit.NSPanel):
-            fenetre.setStyleMask_(fenetre.styleMask() | AppKit.NSWindowStyleMaskNonactivatingPanel)
-            fenetre.setBecomesKeyOnlyIfNeeded_(True)
-        fenetre.setHidesOnDeactivate_(False)
-        fenetre.setCollectionBehavior_(
+        if window.isKindOfClass_(AppKit.NSPanel):
+            window.setStyleMask_(window.styleMask() | AppKit.NSWindowStyleMaskNonactivatingPanel)
+            window.setBecomesKeyOnlyIfNeeded_(True)
+        window.setHidesOnDeactivate_(False)
+        window.setCollectionBehavior_(
             AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
             | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
         )
 
-    def autorisations_manquantes(self) -> list[str]:
+    def missing_permissions(self) -> list[str]:
         """Vérifie Accessibilité et Surveillance de l'entrée ; ouvre la demande macOS si besoin."""
-        manquantes: list[str] = []
+        missing: list[str] = []
         if not Quartz.CGPreflightPostEventAccess():
             Quartz.CGRequestPostEventAccess()
-            manquantes.append("Accessibilité (écrire dans les autres applications)")
+            missing.append("Accessibilité (écrire dans les autres applications)")
         if not Quartz.CGPreflightListenEventAccess():
             Quartz.CGRequestListenEventAccess()
-            manquantes.append("Surveillance de l'entrée (touches F8/F9 et clics)")
-        return manquantes
+            missing.append("Surveillance de l'entrée (touches F8/F9 et clics)")
+        return missing

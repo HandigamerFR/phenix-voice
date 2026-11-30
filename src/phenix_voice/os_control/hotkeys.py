@@ -12,6 +12,7 @@ et `on_debug` (journal de diagnostic).
 
 from __future__ import annotations
 
+import sys
 from typing import Callable
 from pynput import keyboard, mouse
 
@@ -101,6 +102,10 @@ class GlobalInputMonitor:
         leurs callbacks ne doivent donc toucher aucun widget Qt directement,
         seulement passer par les callbacks fournis (ou des signaux).
         """
+        if sys.platform == "darwin":
+            from pynput._util.darwin import HIServices
+
+            HIServices.AXIsProcessTrusted
         if self._kb_listener is None:
             # Hook global : intercepte les touches même quand une autre
             # application (éditeur cible) a le focus.

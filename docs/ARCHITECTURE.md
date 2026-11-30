@@ -96,7 +96,7 @@
   - Base **SQLite** locale (`user_data/profile.db`) + stockage structuré des extraits audio validés (`user_data/samples/*.wav`) et des snapshots de profil (`user_data/snapshots/`).
 
 ### 3.4 Portage Linux/macOS
-- **Couche plate-forme** : `os_control/plateforme/` expose une interface `BackendSysteme` (injection texte/retours arrière/sélection, cible au premier plan, réactivation, HUD non activable, autorisations), choisie selon `sys.platform` au premier appel. Aucun appel système à l'import.
+- **Couche plate-forme** : `os_control/plateforme/` expose une interface `SystemBackend` (injection texte/retours arrière/sélection, cible au premier plan, réactivation, HUD non activable, autorisations), choisie selon `sys.platform` au premier appel. Aucun appel système à l'import.
 - **Windows** : `plateforme/_win32.py` (+ `injector.py`) — `SendInput`, chemin « messages » du Bloc-notes Win11, `WS_EX_NOACTIVATE` ; ONNX Runtime DirectML.
 - **macOS (issue #22, expérimental)** : `plateforme/_macos.py` — injection `CGEvent` Unicode, cible = PID de l'application active, HUD `NSPanel` non activable ; autorisations TCC **Accessibilité** + **Surveillance de l'entrée** + Micro. ONNX Runtime **CPU** par défaut (CoreML mesuré plus lent sur les graphes FP16 dynamiques, activable par `PHENIX_ONNX_PROVIDER=coreml`).
 - **Linux (issue #19)** : backend inerte (l'application démarre sans injecter) ; à écrire (X11/Wayland, `onnxruntime` CPU/Vulkan).

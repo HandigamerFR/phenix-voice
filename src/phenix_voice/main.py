@@ -28,7 +28,7 @@ from phenix_voice.audio.capture import MicrophoneCapture
 from phenix_voice.audio.fingerprints import AcousticCommandProtector
 from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
-from phenix_voice.os_control.plateforme import backend_systeme
+from phenix_voice.os_control.plateforme import system_backend
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.postprocess.coherence import is_textual_only_correction, build_contextual_prompt
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
@@ -229,7 +229,7 @@ class PhenixVoiceController:
         except Exception as e:
             self.injection_logger.log_action("snapshot_failed", label="demarrage", error=repr(e))
         try:
-            self._missing_permissions = backend_systeme().autorisations_manquantes()
+            self._missing_permissions = system_backend().missing_permissions()
         except Exception as e:
             self._missing_permissions = []
             self.injection_logger.log_action("permissions_check_failed", error=repr(e))
@@ -676,7 +676,7 @@ class PhenixVoiceController:
         """Mémorise la fenêtre/application au premier plan (hors HUD) comme cible de la correction."""
         try:
             hud_id = int(self.hud.winId()) if self.hud is not None else 0
-            target = backend_systeme().cible_premier_plan(exclure=hud_id)
+            target = system_backend().foreground_target(exclude=hud_id)
             if target:
                 self._correction_target_hwnd = target
         except Exception:
@@ -687,7 +687,7 @@ class PhenixVoiceController:
         hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
         if hwnd:
             try:
-                backend_systeme().activer_cible(hwnd)
+                system_backend().activate_target(hwnd)
             except Exception:
                 pass
 

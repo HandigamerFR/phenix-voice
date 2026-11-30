@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 import numpy as np
 
-from phenix_voice.os_control.plateforme import backend_systeme
+from phenix_voice.os_control.plateforme import system_backend
 
 # Constante de typographie partagée (postprocess/coherence n'importe PAS
 # os_control : aucun import circulaire).
@@ -237,9 +237,7 @@ class ShadowBuffer:
         word_len = len(target_clean)
 
         # Reculer jusqu'à la fin du mot cible, puis Maj + Gauche sur sa longueur.
-        send_stats = backend_systeme().selectionner_vers_gauche(
-            chars_from_end_to_word_end, word_len
-        )
+        send_stats = system_backend().select_left(chars_from_end_to_word_end, word_len)
         self._active_selection_len = word_len
         self._log_action(
             "select_word",
@@ -288,7 +286,7 @@ class ShadowBuffer:
         # Nombre de retours arrière nécessaires pour annuler l'injection :
         # chaque caractère non-\\r vaut 1 (le '\\n' est envoyé comme une seule Entrée).
         bs_count = sum(1 for ch in text if ch != "\r")
-        send_stats = backend_systeme().envoyer_texte(text)
+        send_stats = system_backend().send_text(text)
         send_stats.update(cls._text_send_stats(text))
         return bs_count, send_stats
 
@@ -305,6 +303,6 @@ class ShadowBuffer:
                 "backspace_count": count,
                 "send_path": "none",
             }
-        send_stats = backend_systeme().envoyer_retours_arriere(count)
+        send_stats = system_backend().send_backspaces(count)
         send_stats["backspace_count"] = count
         return send_stats

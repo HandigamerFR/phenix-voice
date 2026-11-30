@@ -11,89 +11,89 @@ import sys
 import pytest
 
 from phenix_voice.os_control import plateforme
-from phenix_voice.os_control.plateforme import BackendSysteme, backend_systeme
+from phenix_voice.os_control.plateforme import SystemBackend, system_backend
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.stt.engine import choose_execution_providers
 
 
-class FauxBackend(BackendSysteme):
+class FakeBackend(SystemBackend):
     """Enregistre les appels au lieu d'envoyer des touches."""
 
-    nom = "faux"
+    name = "faux"
 
     def __init__(self) -> None:
-        self.appels: list[tuple] = []
+        self.calls: list[tuple] = []
 
-    def envoyer_texte(self, texte: str) -> dict:
-        self.appels.append(("texte", texte))
-        return {"send_ok": True, "send_path": self.nom}
+    def send_text(self, text: str) -> dict:
+        self.calls.append(("texte", text))
+        return {"send_ok": True, "send_path": self.name}
 
-    def envoyer_retours_arriere(self, nombre: int) -> dict:
-        self.appels.append(("retours", nombre))
-        return {"send_ok": True, "send_path": self.nom}
+    def send_backspaces(self, count: int) -> dict:
+        self.calls.append(("retours", count))
+        return {"send_ok": True, "send_path": self.name}
 
-    def selectionner_vers_gauche(self, deplacements: int, longueur: int) -> dict:
-        self.appels.append(("selection", deplacements, longueur))
-        return {"send_ok": True, "send_path": self.nom}
+    def select_left(self, movements: int, length: int) -> dict:
+        self.calls.append(("selection", movements, length))
+        return {"send_ok": True, "send_path": self.name}
 
 
 @pytest.fixture
-def faux_backend(monkeypatch) -> FauxBackend:
-    faux = FauxBackend()
-    monkeypatch.setattr(plateforme, "_backend", faux)
-    return faux
+def fake_backend(monkeypatch) -> FakeBackend:
+    fake = FakeBackend()
+    monkeypatch.setattr(plateforme, "_backend", fake)
+    return fake
 
 
-def test_backend_correspond_a_la_plateforme() -> None:
-    attendu = {"win32": "win32", "darwin": "macos"}.get(sys.platform, "inerte")
-    assert backend_systeme().nom == attendu
+def test_backend_matches_platform() -> None:
+    expected = {"win32": "win32", "darwin": "macos"}.get(sys.platform, "inerte")
+    assert system_backend().name == expected
 
 
-def test_backend_inerte_n_envoie_rien() -> None:
-    inerte = BackendSysteme()
-    assert inerte.envoyer_texte("abc")["send_ok"] is False
-    assert inerte.cible_premier_plan() == 0
-    assert inerte.infos_premier_plan() == (0, "")
-    assert inerte.autorisations_manquantes() == []
+def test_inactive_backend_does_not_send() -> None:
+    inactive = SystemBackend()
+    assert inactive.send_text("abc")["send_ok"] is False
+    assert inactive.foreground_target() == 0
+    assert inactive.foreground_info() == (0, "")
+    assert inactive.missing_permissions() == []
 
 
-def test_injection_et_remplacement_passent_par_le_backend(faux_backend) -> None:
+def test_injection_and_replacement_use_backend(fake_backend) -> None:
     buffer = ShadowBuffer()
     buffer.inject_and_record("Bonjour", raw_text="bonjour")
     buffer.replace_last("Salut")
-    assert faux_backend.appels == [("texte", "Bonjour"), ("retours", 7), ("texte", "Salut")]
+    assert fake_backend.calls == [("texte", "Bonjour"), ("retours", 7), ("texte", "Salut")]
 
 
-def test_selection_d_un_mot_recule_puis_selectionne(faux_backend) -> None:
+def test_word_selection_moves_then_selects(fake_backend) -> None:
     buffer = ShadowBuffer()
     buffer.inject_and_record("le chat dort", raw_text="le chat dort")
     assert buffer.select_word_in_last_segments("chat")
     # « chat » finit 5 caractères avant la fin (« dort » + espace), longueur 4.
-    assert faux_backend.appels[-1] == ("selection", 5, 4)
+    assert fake_backend.calls[-1] == ("selection", 5, 4)
 
 
-def test_fournisseur_directml_prioritaire(monkeypatch) -> None:
+def test_directml_provider_preferred(monkeypatch) -> None:
     monkeypatch.delenv("PHENIX_ONNX_PROVIDER", raising=False)
-    providers, actif, iobinding = choose_execution_providers(
+    providers, active, iobinding = choose_execution_providers(
         ["DmlExecutionProvider", "CPUExecutionProvider"]
     )
-    assert actif == "DmlExecutionProvider"
+    assert active == "DmlExecutionProvider"
     assert iobinding is True
     assert providers[-1] == "CPUExecutionProvider"
 
 
-def test_coreml_seulement_sur_demande(monkeypatch) -> None:
-    disponibles = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+def test_coreml_only_when_requested(monkeypatch) -> None:
+    available = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
     monkeypatch.delenv("PHENIX_ONNX_PROVIDER", raising=False)
-    assert choose_execution_providers(disponibles)[1] == "CPUExecutionProvider"
+    assert choose_execution_providers(available)[1] == "CPUExecutionProvider"
     monkeypatch.setenv("PHENIX_ONNX_PROVIDER", "coreml")
-    providers, actif, iobinding = choose_execution_providers(disponibles)
-    assert actif == "CoreMLExecutionProvider"
+    providers, active, iobinding = choose_execution_providers(available)
+    assert active == "CoreMLExecutionProvider"
     assert iobinding is False
     assert providers[0][0] == "CoreMLExecutionProvider"
 
 
-def test_cpu_force(monkeypatch) -> None:
+def test_forced_cpu(monkeypatch) -> None:
     monkeypatch.setenv("PHENIX_ONNX_PROVIDER", "cpu")
     assert choose_execution_providers(["DmlExecutionProvider", "CPUExecutionProvider"]) == (
         ["CPUExecutionProvider"],

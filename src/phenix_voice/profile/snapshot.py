@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 import wave
 
-from phenix_voice.os_control.plateforme import backend_systeme
+from phenix_voice.os_control.plateforme import system_backend
 
 
 @dataclass
@@ -232,7 +232,7 @@ class SessionTraceLogger:
 def _get_foreground_window_info() -> tuple[int, str]:
     """Cible + titre de la fenêtre/application au premier plan (repli `(0, "")` si indisponible)."""
     try:
-        return backend_systeme().infos_premier_plan()
+        return system_backend().foreground_info()
     except Exception:
         return 0, ""
 
