@@ -43,6 +43,7 @@ class ShadowSegment:
     raw_text: str
     backspace_count: int
     alternatives: list[str] = field(default_factory=list)
+    alternative_origins: list[str] = field(default_factory=list)
     audio_pcm: np.ndarray | None = None
 
 
@@ -82,24 +83,30 @@ class ShadowBuffer:
         raw_text: str,
         alternatives: list[str] | None = None,
         audio_pcm: np.ndarray | None = None,
+        alternative_origins: list[str] | None = None,
     ) -> ShadowSegment | None:
         """Injecte `text_to_inject` dans la fenêtre active et l'enregistre dans le Shadow Buffer."""
         if not text_to_inject:
             return None
 
         bs_count, send_stats = self._send_text(text_to_inject)
+        final_alternatives = list(alternatives or [])
+        origins = list(alternative_origins or [])
         self._log_action(
             "inject_text",
             text=text_to_inject,
             raw_text=raw_text,
             backspace_equiv=bs_count,
+            alternatives=final_alternatives,
+            origins=origins,
             **send_stats,
         )
         seg = ShadowSegment(
             injected_text=text_to_inject,
             raw_text=raw_text,
             backspace_count=bs_count,
-            alternatives=list(alternatives or []),
+            alternatives=final_alternatives,
+            alternative_origins=origins,
             audio_pcm=audio_pcm,
         )
         self._segments.append(seg)

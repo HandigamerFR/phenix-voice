@@ -33,6 +33,7 @@ from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
+from phenix_voice.postprocess.suggestion_origins import classify_alternatives
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     SpellingCasingState,
@@ -414,6 +415,7 @@ class PhenixVoiceController:
             last.injected_text,
             last.alternatives[:9],
             learn_enabled=self._learn_on_correction,
+            origins=last.alternative_origins[:9],
         )
 
     def add_spoken_form_from_correction(self, written_text: str) -> None:
@@ -1370,10 +1372,26 @@ def _handle_dictation(
             if not show_symbol_popup:
                 # Une popup de symbole éventuellement ouverte sur un segment précédent est obsolète.
                 ctrl.hud.hide_symbol_choice()
+            # Issue #23-a : étiquette l'origine de CHAQUE suggestion réellement
+            # affichée et journalise la liste finale (les logs précédents
+            # n'enregistraient que les alternatives STT, avant fusion des accords).
+            suggestion_origins = classify_alternatives(
+                inject_text,
+                seg_alternatives,
+                processed.symbol_choices if show_symbol_popup else [],
+            )
+            ctrl.injection_logger.log_action(
+                "suggestions_shown",
+                raw_stt=result.text,
+                chosen=inject_text,
+                alternatives=seg_alternatives,
+                origins=suggestion_origins,
+            )
             ctrl.shadow_buffer.inject_and_record(
                 text_to_inject=inject_text,
                 raw_text=result.text,
                 alternatives=seg_alternatives,
+                alternative_origins=suggestion_origins,
                 audio_pcm=segment,
             )
             if ctrl._spelling_mode:

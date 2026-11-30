@@ -48,6 +48,20 @@ class MicState(str, Enum):
     MUTED = "muted"
 
 
+# Badges courts affichés dans la fenêtre de correction (issue #23-a).
+ORIGIN_BADGES: dict[str, str] = {
+    "stt-unit": "S",
+    "stt-combo": "C",
+    "agreement": "A",
+    "symbol": "⇄",
+}
+ORIGIN_LABELS: dict[str, str] = {
+    "stt-unit": "Alternative STT (une position)",
+    "stt-combo": "Combinaison STT (deux positions)",
+    "agreement": "Accord Lexique383",
+    "symbol": "Forme orale ambiguë (symbole)",
+}
+
 STATE_STYLE_MAP: dict[MicState, tuple[str, str, str]] = {
     MicState.LOADING: (
         "#475569",
@@ -87,7 +101,9 @@ class HUDSignals(QObject):
 
     state_changed = Signal(str)
     transcript_ready = Signal(str, float, str)
-    correction_opened = Signal(str, list, bool)  # (target_text, alternatives, learn_mode)
+    correction_opened = Signal(
+        str, list, bool, list
+    )  # (target_text, alternatives, learn_mode, origins)
     correction_closed = Signal()
     # texte dicté proposé pendant correction (sans application auto) ;
     # int = position du curseur après réécriture, -1 = conserver la position actuelle
@@ -303,9 +319,16 @@ class CorrectionWindow(QWidget):
 
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
-    def open_panel(self, target_text: str, alternatives: list[str], learn_enabled: bool) -> None:
+    def open_panel(
+        self,
+        target_text: str,
+        alternatives: list[str],
+        learn_enabled: bool,
+        origins: list[str] | None = None,
+    ) -> None:
         """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
+        origins = list(origins or [])
         count = sum(1 for a in alternatives if a and a.strip())
         self.title_label.setText(
             f"✏️ Corriger « {clean_target} » — choisissez 1…{max(count, 1)} "
@@ -350,9 +373,13 @@ class CorrectionWindow(QWidget):
         for i, btn in enumerate(self.alt_buttons):
             if i < len(alternatives) and alternatives[i].strip():
                 full = alternatives[i].strip()
-                # Libellé tronqué au milieu + texte complet en infobulle
-                btn.setText(f"{i + 1}. " + fm.elidedText(full, Qt.TextElideMode.ElideMiddle, 360))
-                btn.setToolTip(full)
+                origin = origins[i] if i < len(origins) else ""
+                badge = ORIGIN_BADGES.get(origin, "")
+                prefix = f"{i + 1}. [{badge}] " if badge else f"{i + 1}. "
+                # Libellé tronqué au milieu + texte complet et origine en infobulle
+                btn.setText(prefix + fm.elidedText(full, Qt.TextElideMode.ElideMiddle, 340))
+                origin_label = ORIGIN_LABELS.get(origin, "")
+                btn.setToolTip(f"{origin_label} : {full}" if origin_label else full)
                 btn.setVisible(True)
             else:
                 btn.setVisible(False)
@@ -1079,10 +1106,16 @@ class PhenixHUD(QWidget):
         self.signals.transcript_ready.emit(text, latency_ms, alternatives_info)
 
     def show_correction_panel(
-        self, target_text: str, alternatives: list[str], learn_enabled: bool = True
+        self,
+        target_text: str,
+        alternatives: list[str],
+        learn_enabled: bool = True,
+        origins: list[str] | None = None,
     ) -> None:
         """Demande l'ouverture de la fenêtre de correction séparée (thread-safe)."""
-        self.signals.correction_opened.emit(target_text, alternatives, learn_enabled)
+        self.signals.correction_opened.emit(
+            target_text, alternatives, learn_enabled, list(origins or [])
+        )
 
     def hide_correction_panel(self) -> None:
         """Demande la fermeture de la fenêtre de correction séparée (thread-safe)."""
@@ -1200,13 +1233,17 @@ class PhenixHUD(QWidget):
             self.transcript_label.setText(f"« {display} »")
 
     def _apply_open_correction_slot(
-        self, target_text: str, alternatives: list[str], learn_enabled: bool
+        self,
+        target_text: str,
+        alternatives: list[str],
+        learn_enabled: bool,
+        origins: list[str],
     ) -> None:
-        """Slot GUI : ouvre `CorrectionWindow` et synchronise la position initiale du curseur."""
+        """Slot GUI : ouvre `CorrectionWindow` avec les origines et synchronise le curseur."""
         # La popup de choix de symbole ne doit pas chevaucher la fenêtre de correction
         if self.symbol_frame.isVisible():
             self.symbol_frame.setVisible(False)
-        self.correction_window.open_panel(target_text, alternatives, learn_enabled)
+        self.correction_window.open_panel(target_text, alternatives, learn_enabled, origins)
         # Curseur de référence (fin de proposition) pour le thread STT
         self._correction_cursor_pos = self.correction_window.correction_edit.cursorPosition()
 
