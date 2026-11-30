@@ -823,4 +823,35 @@ Deux échecs répertoriés par l'utilisateur, diagnostic mené sur `logs/injecti
   3. **Étape 4** : panneau « C'était une commande » trié par **proximité phonétique**.
   4. **Étape 5 (fondement, choix validés 13/11)** : studio textes naturels → **MFA alignement forcé local** (dictionnaire IPA FR) → **LoRA Whisper large-v3 FR** (couches hautes + decoder, gel encoder bas) + **augmentation** (speed/pitch/SpecAugment) → valider **ROCm Windows preview** en premier (repli CPU/Colab) ; outil de collecte type TEQST à considérer ; full-FT réévalué si corpus > ~10-20h.
 - **Reporté (recherche déjà faite, 12/11 nuit — aide Dragon, consultation seule)** : extension **« Corriger les <N> souffles précédents »** : Dragon ne compte pas en souffles mais en unités de texte, **plafond 20** (« Sélectionner/Effacer les <1-20> mots précédents », « Corriger de <texte> à <texte> », « Epeler ça » → fenêtre d'épellation = convergence avec notre implémentation). Proposition Phénix : N = mots 1…9 (table `CHOOSE_MAP`), plafond 25 (taille du `deque` du `ShadowBuffer`) → concaténation des N derniers segments dans la correction, validation → remplacement + fusion. **À valider avec l'utilisateur avant implémentation.**
-- **Pièges à connaître pour la reprise** : ne pas définir `PHENIX_INJECTION_PATH` en permanence (diagnostic uniquement) ; le banc `tools/injection_bench.py` ferme les applications de test en début/fin de série (Bloc-notes compris, en force) ; le Bloc-notes Win11 restaure sa session au lancement (le banc efface le document témoin de toute façon) ; lecture du texte reçu = presse-papier vidé avant chaque copie ; quota gratuit = prendre son temps, réserver les ~6 % payants aux blocages impossibles.
+## Session 21 — 13 Novembre 2026 : Validation de la chaîne de qualité + Présentation
+
+### 1. Objectif de la session
+Mettre en place la chaîne de qualité du dépôt (CI GitHub Actions, ruff, templates) pour préparer les contributions collaboratives. Valider la présentation du dépôt (Windows = la plateforme active, DirectML = Windows-only) et documenter pour les futurs contributeurs.
+
+### 2. Travaux effectués
+**Tâche #1 — Chaîne de qualité** (issue GitHub #1, label `bonne-premiere-contribution`) :
+- **Workflow CI** : `.github/workflows/ci.yml` — pytest `-q` sur **Windows, Python 3.11 et 3.12** ; ruff (`check` + `format --check`) ; `PHENIX_SKIP_HARDWARE=1` pour les tests sans GPU/microphone ; `fail-fast: false` pour ne pas perdre une plateforme si une échoue.
+- **Configuration ruff** : `[tool.ruff]` dans `pyproject.toml` — `line-length = 100`, `target-version = "py311"`, cibles `src/phenix_voice`, `tests`, `tools` ; `ruff>=0.6.0` ajouté au groupe `dev`.
+- **Templates GitHub** :
+  - `.github/ISSUE_TEMPLATE/bug_report.md` — template de bug report avec checklist.
+  - `.github/ISSUE_TEMPLATE/feature_request.md` — template de feature request avec checklist.
+  - `.github/PULL_REQUEST_TEMPLATE.md` — template de PR avec checklist de revue.
+- **Corrections ruff** sur `src/phenix_voice/audio/capture.py` (imports triés, `Callable` → `collections.abc`) et `src/phenix_voice/audio/fingerprints.py` (imports regroupés).
+- **Présentation du dépôt** : `README.md` mis à jour — Windows = plateforme active (stade expérimental, pas encore stable/pas en production) ; DirectML = Windows-only (extension DirectX 12) ; Linux = backend Vulkan, macOS = Metal ou CPU. Vision multi-plateforme confirmée.
+
+### 3. Validation
+- `ruff check src tests tools` → **0 erreur** (après corrections).
+- `ruff format --check src tests tools` → **0 erreur**.
+- `pytest tests` → **165 tests collectés** ; tests unitaires passants sur fichiers ciblés (`test_hotkeys.py`, `test_command_matching.py` → **25 passed** en 0.52s).
+- CI : workflow valide syntaxiquement, conforme à la specification issue #1.
+
+### 4. Livrables
+- `.github/workflows/ci.yml`
+- `.github/ISSUE_TEMPLATE/bug_report.md` + `feature_request.md`
+- `.github/PULL_REQUEST_TEMPLATE.md`
+- `[tool.ruff]` dans `pyproject.toml` (`dev` = `pytest>=8.0.0, ruff>=0.6.0`)
+- Corrections ruff sur `capture.py` et `fingerprints.py`
+- `README.md` présentation multi-plateforme
+
+### 5. Prochaine tâche immédiate
+Cartographier le portage Windows → Linux/macOS (issue #19/#22) : identifier ce qui est portable (audio, STT, post-traitement) et ce qui n'est pas (injection `SendInput`, `GetForegroundWindow`, `DirectML`).
