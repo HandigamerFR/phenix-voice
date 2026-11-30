@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from phenix_voice.postprocess.coherence import (
     adapt_chunk_to_context,
+    build_contextual_prompt,
     is_textual_only_correction,
     strip_auto_punctuation,
 )
@@ -22,6 +23,26 @@ from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     VoiceIntentType,
 )
+
+
+def test_contextual_prompt_conserve_le_base_et_ajoute_le_contexte():
+    prompt = build_contextual_prompt("vocabulaire métier", "Les conversation sont terminée")
+    assert prompt is not None
+    assert prompt.startswith("vocabulaire métier\nContexte récent :")
+    assert "Les conversation sont terminée" in prompt
+
+
+def test_contextual_prompt_sans_contexte_ni_base():
+    assert build_contextual_prompt(None, "") is None
+    assert build_contextual_prompt("", "   ") is None
+
+
+def test_contextual_prompt_tronque_et_normalise():
+    long_text = " ".join(f"mot{i}" for i in range(100))
+    prompt = build_contextual_prompt(None, long_text, max_chars=40)
+    assert prompt is not None
+    assert len(prompt) <= len("Contexte récent : ") + 40
+    assert "  " not in prompt
 
 
 # --- strip_auto_punctuation -------------------------------------------------

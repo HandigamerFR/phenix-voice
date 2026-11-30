@@ -37,12 +37,29 @@ def test_grammalecte_checker_extrait_les_suggestions(monkeypatch):
     assert issues == [GrammarIssue(4, 16, "Accord", ("conversations",))]
 
 
-def test_shadow_buffer_recent_text_concatene_les_souffles():
+def test_shadow_buffer_recent_context_s_arrete_a_la_phrase_precedente():
     buf = ShadowBuffer()
     buf._segments.extend(
         [
+            ShadowSegment("Phrase précédente.", "Phrase précédente.", 2),
             ShadowSegment("Les conversation", "Les conversation", 2),
             ShadowSegment(" sont terminée.", " sont terminée.", 2),
         ]
     )
-    assert buf.recent_text(3) == "Les conversation sont terminée."
+    assert buf.recent_context() == "Les conversation sont terminée."
+
+
+def test_shadow_buffer_recent_context_sans_frontiere_prend_tous_les_souffles():
+    buf = ShadowBuffer()
+    for i in range(8):
+        buf._segments.append(ShadowSegment(f"mot{i} ", f"mot{i} ", 1))
+    assert buf.recent_context() == "".join(f"mot{i} " for i in range(8))
+
+
+def test_shadow_buffer_recent_context_plafonne_en_caracteres():
+    buf = ShadowBuffer()
+    for i in range(30):
+        buf._segments.append(ShadowSegment(f"mot{i} ", f"mot{i} ", 1))
+    context = buf.recent_context(max_chars=40)
+    assert len(context) <= 40
+    assert context.startswith("mot")

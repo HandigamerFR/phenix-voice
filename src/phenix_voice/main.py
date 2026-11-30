@@ -30,7 +30,7 @@ from phenix_voice.audio.fingerprints import AcousticCommandProtector
 from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
-from phenix_voice.postprocess.coherence import is_textual_only_correction
+from phenix_voice.postprocess.coherence import is_textual_only_correction, build_contextual_prompt
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
@@ -421,7 +421,7 @@ class PhenixVoiceController:
         # chemin chaud de la dictée) et ne propose que des pistes à valider.
         grammar_hint = ""
         try:
-            issues = self.grammar_checker.check(self.shadow_buffer.recent_text(3))
+            issues = self.grammar_checker.check(self.shadow_buffer.recent_context())
             hints = [
                 f"« {issue.message} » → « {issue.suggestions[0]} »"
                 for issue in issues[:2]
@@ -845,7 +845,13 @@ class PhenixVoiceController:
                     self.hud.set_state(MicState.TRANSCRIBING)
 
                 fp_match = self.protector.match_command(segment)
-                result = self.engine.transcribe(segment, initial_prompt=self.initial_prompt)
+                # Issue #23-e : le contexte de la phrase en cours (frontière de
+                # phrase, sans nombre de souffles fixe) est injecté DANS l'inférence.
+                prompt_ctx = self.shadow_buffer.recent_context()
+                result = self.engine.transcribe(
+                    segment,
+                    initial_prompt=build_contextual_prompt(self.initial_prompt, prompt_ctx),
+                )
 
                 recent_ctx = (
                     self.shadow_buffer.last_segment.injected_text
@@ -857,7 +863,7 @@ class PhenixVoiceController:
                     alternatives=result.alternatives,
                     acoustic_confidence=result.confidence,
                     audio_duration_s=result.audio_duration_s,
-                    recent_context_text=recent_ctx,
+                    recent_context_text=prompt_ctx or recent_ctx,
                     acoustic_fp_match=fp_match,
                 )
 

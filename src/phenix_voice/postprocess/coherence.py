@@ -35,6 +35,28 @@ _SENTENCE_END_CHARS = frozenset(".!?…")
 # Caractères devant lesquels AUCUN espace de liaison n'est ajouté.
 NO_SPACE_BEFORE = frozenset(".,;:!?)]}»…«'\"")
 
+
+def build_contextual_prompt(base: str | None, recent_text: str, max_chars: int = 400) -> str | None:
+    """Compose l'`initial_prompt` Whisper avec le texte des derniers souffles.
+
+    `base` (prompt lexical statique fourni en CLI) est conservé en tête ; le
+    contexte récent est ajouté en fin, normalisé et tronqué pour rester dans le
+    budget du décodeur. Retourne `None` si ni l'un ni l'autre n'est fourni.
+    """
+    recent = " ".join((recent_text or "").split())
+    if len(recent) > max_chars:
+        recent = recent[-max_chars:]
+        first_space = recent.find(" ")
+        if first_space != -1:
+            recent = recent[first_space + 1 :]
+    hint = f"Contexte récent : {recent}" if recent else ""
+    if not hint:
+        return base or None
+    if not base or not base.strip():
+        return hint
+    return f"{base.strip()}\n{hint}"
+
+
 # Comparaison « règles de texte » : ponctuation et espaces ignorés, casse
 # ignorée, mais ACCENTS SIGNIFICATIFS (« été » ≠ « et »).
 _NON_WORD_RE = re.compile(r"[\W_]+")

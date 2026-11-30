@@ -74,8 +74,39 @@ class ShadowBuffer:
         return self._segments[-1] if self._segments else None
 
     def recent_text(self, count: int = 3) -> str:
-        """Texte des `count` derniers souffles concaténé (contexte pour le contrôle grammatical)."""
+        """Texte des `count` derniers souffles concaténé (hérité ; remplacé par `recent_context`)."""
         return "".join(seg.injected_text for seg in list(self._segments)[-count:])
+
+    def recent_context(self, max_chars: int = 400) -> str:
+        """Texte de la phrase en cours, remonté depuis le dernier souffle.
+
+        On s'arrête à la première fin de phrase rencontrée (`. ! ? …` ou saut
+        de ligne) — quelle que soit la distance en nombre de souffles — ou au
+        plafond `max_chars`. Aucun nombre de souffles n'est figé : une phrase
+        courte donne peu de segments, une longue en donne autant que nécessaire.
+        """
+        parts: list[str] = []
+        total = 0
+        for idx, seg in enumerate(reversed(self._segments)):
+            text = seg.injected_text
+            if not text:
+                continue
+            # Un segment se terminant par une ponctuation forte clôt la phrase
+            # en cours : on l'inclut s'il est le dernier, sinon on s'arrête
+            # AVANT lui (il appartient à la phrase précédente).
+            if idx > 0 and text.rstrip().endswith((".", "!", "?", "…", "\n")):
+                break
+            parts.append(text)
+            total += len(text)
+            if total >= max_chars:
+                break
+        context = "".join(reversed(parts))
+        if len(context) > max_chars:
+            context = context[-max_chars:]
+            first_space = context.find(" ")
+            if first_space != -1:
+                context = context[first_space + 1 :]
+        return context
 
     def clear_context(self) -> None:
         """Appelé lorsque l'utilisateur clique ailleurs à la souris."""
