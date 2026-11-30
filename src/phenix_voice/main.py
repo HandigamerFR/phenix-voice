@@ -33,6 +33,7 @@ from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
+from phenix_voice.postprocess.grammar import build_grammar_checker
 from phenix_voice.postprocess.suggestion_origins import (
     classify_alternatives,
     sort_by_origin,
@@ -164,6 +165,8 @@ class PhenixVoiceController:
 
         self.shadow_buffer = ShadowBuffer(action_logger=self.injection_logger.log_action)
         self.arbitrator = PlausibilityArbitrator(enable_strict_dictionary=strict_dictionary)
+        # Contrôle grammatical inter-souffles : optionnel, jamais automatique (issue #23).
+        self.grammar_checker = build_grammar_checker()
         self.processor = HybridPunctuationProcessor(enable_strict_dictionary=strict_dictionary)
         self.protector = AcousticCommandProtector()
         self.engine: WhisperDirectMLEngine | None = None
@@ -414,11 +417,26 @@ class PhenixVoiceController:
         self._learn_on_correction = True
         self._pending_correction_text = last.injected_text.strip()
         self.hud.hide_symbol_choice()
+        # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le
+        # chemin chaud de la dictée) et ne propose que des pistes à valider.
+        grammar_hint = ""
+        try:
+            issues = self.grammar_checker.check(self.shadow_buffer.recent_text(3))
+            hints = [
+                f"« {issue.message} » → « {issue.suggestions[0]} »"
+                for issue in issues[:2]
+                if issue.suggestions
+            ]
+            grammar_hint = " · ".join(hints)
+            self.injection_logger.log_action("grammar_check", issues=len(issues), hint=grammar_hint)
+        except Exception as e:
+            self.injection_logger.log_action("grammar_check_failed", error=repr(e))
         self.hud.show_correction_panel(
             last.injected_text,
             last.alternatives[:9],
             learn_enabled=self._learn_on_correction,
             origins=last.alternative_origins[:9],
+            grammar_hint=grammar_hint,
         )
 
     def add_spoken_form_from_correction(self, written_text: str) -> None:

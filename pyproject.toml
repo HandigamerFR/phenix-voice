@@ -30,6 +30,10 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.6,<0.7",
 ]
+# Contrôle grammatical inter-souffles : optionnel, 100 % local (issue #23).
+grammar = [
+    "pygrammalecte>=1.5",
+]
 
 [project.scripts]
 phenix-voice = "phenix_voice.main:main"

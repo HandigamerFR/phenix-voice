@@ -73,6 +73,10 @@ class ShadowBuffer:
         """Dernier souffle injecté encore présent dans le tampon, ou `None`."""
         return self._segments[-1] if self._segments else None
 
+    def recent_text(self, count: int = 3) -> str:
+        """Texte des `count` derniers souffles concaténé (contexte pour le contrôle grammatical)."""
+        return "".join(seg.injected_text for seg in list(self._segments)[-count:])
+
     def clear_context(self) -> None:
         """Appelé lorsque l'utilisateur clique ailleurs à la souris."""
         self._active_selection_len = 0

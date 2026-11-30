@@ -102,8 +102,8 @@ class HUDSignals(QObject):
     state_changed = Signal(str)
     transcript_ready = Signal(str, float, str)
     correction_opened = Signal(
-        str, list, bool, list
-    )  # (target_text, alternatives, learn_mode, origins)
+        str, list, bool, list, str
+    )  # (texte, alternatives, learn_mode, origines, indice grammaire)
     correction_closed = Signal()
     # texte dicté proposé pendant correction (sans application auto) ;
     # int = position du curseur après réécriture, -1 = conserver la position actuelle
@@ -307,11 +307,12 @@ class CorrectionWindow(QWidget):
         outer.addLayout(manual_row)
 
         # Ligne 4 : rappel de la règle « rien sans validation »
-        self.hint_label = QLabel(
+        self._base_hint = (
             "💡 Rien n'est inséré avant validation : un choix (voix « Choisir un…neuf » ou clic) "
             "va dans le champ, puis validez avec [Appliquer la correction] ou « Valider la correction ». "
             "Vous pouvez toujours changer d'avis, modifier le champ à la main, ou re-dicter la phrase."
         )
+        self.hint_label = QLabel(self._base_hint)
         self.hint_label.setFont(QFont("Segoe UI", 8))
         self.hint_label.setStyleSheet("color: #94a3b8;")
         self.hint_label.setWordWrap(True)
@@ -325,6 +326,7 @@ class CorrectionWindow(QWidget):
         alternatives: list[str],
         learn_enabled: bool,
         origins: list[str] | None = None,
+        grammar_hint: str = "",
     ) -> None:
         """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
@@ -352,6 +354,14 @@ class CorrectionWindow(QWidget):
             )
         self.alt_count_label.setStyleSheet(
             "color: #4ade80;" if n_stt or not origins else "color: #fbbf24;"
+        )
+        self.hint_label.setText(
+            self._base_hint
+            + (
+                f"<br>🔤 Grammaire (simple indication à juger, jamais appliquée seule) : {grammar_hint}"
+                if grammar_hint
+                else ""
+            )
         )
         self._programmatic_edit = True
         try:
@@ -1114,10 +1124,11 @@ class PhenixHUD(QWidget):
         alternatives: list[str],
         learn_enabled: bool = True,
         origins: list[str] | None = None,
+        grammar_hint: str = "",
     ) -> None:
         """Demande l'ouverture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_opened.emit(
-            target_text, alternatives, learn_enabled, list(origins or [])
+            target_text, alternatives, learn_enabled, list(origins or []), grammar_hint
         )
 
     def hide_correction_panel(self) -> None:
@@ -1241,12 +1252,15 @@ class PhenixHUD(QWidget):
         alternatives: list[str],
         learn_enabled: bool,
         origins: list[str],
+        grammar_hint: str,
     ) -> None:
-        """Slot GUI : ouvre `CorrectionWindow` avec les origines et synchronise le curseur."""
+        """Slot GUI : ouvre `CorrectionWindow` avec origines et indice grammatical."""
         # La popup de choix de symbole ne doit pas chevaucher la fenêtre de correction
         if self.symbol_frame.isVisible():
             self.symbol_frame.setVisible(False)
-        self.correction_window.open_panel(target_text, alternatives, learn_enabled, origins)
+        self.correction_window.open_panel(
+            target_text, alternatives, learn_enabled, origins, grammar_hint
+        )
         # Curseur de référence (fin de proposition) pour le thread STT
         self._correction_cursor_pos = self.correction_window.correction_edit.cursorPosition()
 

@@ -48,6 +48,11 @@ Lancer l'application :
 > **Remarque** : les modèles ONNX et les adaptateurs LoRA ne sont pas inclus dans
 > le dépôt (trop lourds). Voir [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 > pour les télécharger. Les tests unitaires, eux, tournent sans modèle.
+>
+> **Contrôle grammatical inter-souffles (optionnel)** : `pip install -e ".[grammar]"`
+> installe `pygrammalecte` (wrapper local de Grammalecte, GPLv3). Sans ce paquet,
+> l'application fonctionne exactement comme avant ; le contrôle s'exécute seulement
+> à l'ouverture de « Corriger ça » et ne propose que des pistes à valider.
 
 ## Tests
 
