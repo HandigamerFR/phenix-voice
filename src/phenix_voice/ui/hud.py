@@ -145,6 +145,7 @@ class CorrectionWindow(QWidget):
         on_add_spoken_form: Callable[[str], None] | None,
         on_close: Callable[[], None] | None,
         on_enter_spelling: Callable[[], None] | None = None,
+        on_replay_segment: Callable[[], None] | None = None,
     ) -> None:
         """Initialise la fenêtre de correction flottante (`WA_ShowWithoutActivating`, toujours au premier plan)."""
         super().__init__(None)
@@ -155,6 +156,7 @@ class CorrectionWindow(QWidget):
         self.on_add_spoken_form = on_add_spoken_form
         self.on_close = on_close
         self.on_enter_spelling = on_enter_spelling
+        self.on_replay_segment = on_replay_segment
         self._programmatic_edit = False
         self._positioned_once = False
 
@@ -250,6 +252,19 @@ class CorrectionWindow(QWidget):
         if self.on_enter_spelling is not None:
             self.spelling_btn.clicked.connect(self.on_enter_spelling)
         header.addWidget(self.spelling_btn)
+
+        # « Écouter le segment » : équivalent de « Rejouer ça » dans Dragon —
+        # l'audio du souffle est déjà dans `ShadowSegment.audio_pcm`.
+        self.replay_btn = QPushButton("🔊 Écouter")
+        self.replay_btn.setObjectName("helpBtn")
+        self.replay_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.replay_btn.setToolTip(
+            "Réécouter l'enregistrement du souffle en cours de correction "
+            "(le micro est coupé pendant la lecture)."
+        )
+        if self.on_replay_segment is not None:
+            self.replay_btn.clicked.connect(self.on_replay_segment)
+        header.addWidget(self.replay_btn)
 
         self.close_btn = QPushButton("✕ Fermer")
         self.close_btn.setObjectName("quitBtn")
@@ -770,6 +785,7 @@ class PhenixHUD(QWidget):
         on_close_spelling: Callable[[], None] | None = None,
         on_edit_field_clicked: Callable[[str, int], None] | None = None,
         on_open_studio: Callable[[], None] | None = None,
+        on_replay_segment: Callable[[], None] | None = None,
     ) -> None:
         """Initialise la barre HUD sans focus, connecte les signaux inter-threads et crée les fenêtres filles."""
         super().__init__(None)
@@ -818,6 +834,7 @@ class PhenixHUD(QWidget):
             on_add_spoken_form=on_add_spoken_form,
             on_close=on_close_correction,
             on_enter_spelling=on_enter_spelling,
+            on_replay_segment=on_replay_segment,
         )
 
         # Fenêtre d'ÉPELLATION SÉPARÉE (lettres / chiffres / symboles / espace)

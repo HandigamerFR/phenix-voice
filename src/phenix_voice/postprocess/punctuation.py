@@ -138,6 +138,7 @@ SCRATCH_COMMANDS: set[str] = {
 }
 
 OUPS_COMMANDS: set[str] = {
+    "oups",  # forme courte validée par l'utilisateur (« Oups » = Annuler sans apprendre)
     "annuler sans apprendre",
     "ne pas apprendre",
     "ne retiens pas",

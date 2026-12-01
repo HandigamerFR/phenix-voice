@@ -17,6 +17,8 @@ import traceback
 import wave
 from typing import Any
 import numpy as np
+import sounddevice as sd
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from phenix_voice.profile.snapshot import (
@@ -195,6 +197,8 @@ class PhenixVoiceController:
             on_edit_field_clicked=self._on_edit_field_clicked,
             # Studio d'étalonnage ouvert depuis l'app (bouton 🎙️ + « Ouvrir le studio »)
             on_open_studio=self.open_calibration_studio,
+            # « Écouter le segment » : rejoue l'audio du souffle en cours de correction
+            on_replay_segment=self.replay_last_segment,
         )
 
         self.segmenter = BreathSegmenter(on_speech_state_change=self._on_speech_state_change)
@@ -732,6 +736,32 @@ class PhenixVoiceController:
             self.hud.set_transcript(
                 "[Souffle effacé — Audio détruit (« Annuler sans apprendre »)]", 0.0
             )
+
+    def replay_last_segment(self) -> None:
+        """« Écouter le segment » : rejoue l'audio du souffle à corriger, micro coupé pendant la lecture."""
+        seg = self.shadow_buffer.last_segment
+        if seg is None or seg.audio_pcm is None:
+            self.hud.set_transcript("[Aucun audio disponible pour ce segment]", 0.0)
+            self.injection_logger.log_action("replay_unavailable", has_segment=seg is not None)
+            return
+        self.capture.set_paused(True)
+        duration_ms = int(len(seg.audio_pcm) / 16000.0 * 1000.0)
+        try:
+            sd.play(seg.audio_pcm, samplerate=16000)
+        except Exception as e:
+            self.capture.set_paused(False)
+            self.injection_logger.log_action("replay_failed", error=repr(e))
+            return
+        self.injection_logger.log_action("replay_started", duration_ms=duration_ms)
+        # QTimer vit dans le thread GUI (le clic sur le bouton aussi) : on
+        # rallie le micro après la lecture, sans bloquer l'interface.
+        QTimer.singleShot(max(100, duration_ms + 150), self._resume_after_replay)
+
+    def _resume_after_replay(self) -> None:
+        """Réactive la capture après « Écouter le segment », sauf si l'utilisateur a coupé/mis en veille."""
+        if not self.is_muted and not self.is_sleeping:
+            self.capture.set_paused(False)
+        self.injection_logger.log_action("replay_finished")
 
     def _close_correction_bar(self) -> None:
         """Ferme la fenêtre de correction (et la fenêtre d'épellation si elle en dépendait) sans rien injecter."""
