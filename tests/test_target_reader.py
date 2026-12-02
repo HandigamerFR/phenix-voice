@@ -52,3 +52,47 @@ def test_uia_reader_sans_controle_retourne_rien(monkeypatch):
 def test_dependance_absente_donne_le_lecteur_inerte(monkeypatch):
     monkeypatch.setitem(sys.modules, "uiautomation", None)
     assert isinstance(build_target_reader(), NoOpTargetReader)
+
+
+class FakeRange:
+    def __init__(self, full: str, start: int, length: int):
+        self.full = full
+        self.start = start
+        self.length = length
+        self.cursor = start
+        self.selected = False
+
+    def GetText(self, _max: int = -1) -> str:
+        return self.full[self.start : self.start + self.length]
+
+    def FindText(self, text: str, _backward: bool, _ignore_case: bool):
+        idx = self.full.casefold().find(text.casefold(), self.cursor)
+        if idx < 0:
+            return None
+        self.cursor = idx + len(text)
+        return FakeRange(self.full, idx, len(text))
+
+    def Select(self) -> bool:
+        self.selected = True
+        return True
+
+
+def test_uia_trouve_occurrences_et_remplace(monkeypatch):
+    full = "alpha alpha beta"
+    value = SimpleNamespace(Value=full, SetValue=lambda v: setattr(value, "Value", v) or True)
+    document = FakeRange(full, 0, len(full))
+    pattern = SimpleNamespace(DocumentRange=document, GetSelection=lambda: [])
+    control = SimpleNamespace(
+        GetValuePattern=lambda: value,
+        GetTextPattern=lambda: pattern,
+        Name="document.txt",
+    )
+    monkeypatch.setitem(
+        sys.modules, "uiautomation", SimpleNamespace(GetFocusedControl=lambda: control)
+    )
+    reader = UIAReader()
+    spans = reader.find("alpha")
+    assert [(s.start, s.end) for s in spans] == [(0, 5), (6, 11)]
+    assert reader.select(spans[1]) is True
+    assert reader.replace(spans[0], "ALPHA") is True
+    assert value.Value == "ALPHA alpha beta"

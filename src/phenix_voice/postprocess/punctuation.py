@@ -61,6 +61,7 @@ class ProcessedUtterance:
     mapped_text: str = ""
     choice_index: int = 0
     target_arg: str = ""
+    occurrence: int = 0  # « occurrence N » d'une commande paramétrée (0 = première)
     # Formes orales de symboles ambiguës (« euro » → « € ») : popup de choix façon Dragon
     symbol_form: str = ""  # forme dictée (titre de la popup)
     symbol_char: str = ""  # symbole inséré (libellé « choix un »)
@@ -235,6 +236,12 @@ CHOOSE_MAP: dict[str, int] = {
     "choix 3": 3,
     "numéro trois": 3,
     "numéro 3": 3,
+}
+
+# Occurrences numérotées : « occurrence deux », « numéro 3 » (issue #25).
+NUMBER_WORDS: dict[str, int] = {
+    "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5,
+    "six": 6, "sept": 7, "huit": 8, "neuf": 9,
 }
 
 # Choix 4 à 9 (jusqu'à 9 alternatives de correction, fenêtre séparée)
@@ -1070,13 +1077,32 @@ class HybridPunctuationProcessor:
             )
 
         m_cor = re.match(r"^(?:corriger|corrigez|corrige)\s+(.+)$", norm, re.IGNORECASE)
-        if m_cor and m_cor.group(1).strip() != "ça":
-            return ProcessedUtterance(
-                intent=VoiceIntentType.OPEN_CORRECTION,
-                raw_text=raw_text,
-                mapped_text=mapped,
-                target_arg=m_cor.group(1).strip(),
+        if m_cor:
+            captured = m_cor.group(1).strip()
+            m_occ = re.search(
+                r"\s+(?:occurrence|occurence|numéro|numero)\s+(.+)$",
+                captured,
+                re.IGNORECASE,
             )
+            target = captured[: m_occ.start()].strip() if m_occ else captured
+            word = m_occ.group(1).strip() if m_occ else ""
+            occurrence = 0
+            if word:
+                for candidate in command_keys(word):
+                    if candidate in NUMBER_WORDS:
+                        occurrence = NUMBER_WORDS[candidate]
+                        break
+                    if candidate.isdigit():
+                        occurrence = int(candidate)
+                        break
+            if target and target != "ça":
+                return ProcessedUtterance(
+                    intent=VoiceIntentType.OPEN_CORRECTION,
+                    raw_text=raw_text,
+                    mapped_text=mapped,
+                    target_arg=target,
+                    occurrence=occurrence,
+                )
 
         # 5. Mise en forme du texte dicté et ponctuation hybride
         # (cœur partagé avec `format_alternatives` : mêmes règles pour les

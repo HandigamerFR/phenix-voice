@@ -156,6 +156,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         )
         self._help_visible = False
         self._pending_correction_text = ""
+        self._uia_correction_span = None  # plage UIA en cours de correction (« Corriger X »)
         self._spelling_mode = False  # Mode épellation (alphabet radio international)
         self._spelling_casing = SpellingCasingState()  # casse « Majuscule / Tout en majuscules »
         self._spelling_from_correction = False  # fenêtre d'épellation ouverte depuis la correction
@@ -825,8 +826,11 @@ def _handle_open_correction(
 ) -> None:
     """Handler de l'intention OPEN_CORRECTION (extrait de _stt_worker_loop, comportement identique)."""
     if processed.target_arg:
-        ctrl.shadow_buffer.select_word_in_last_segments(processed.target_arg)
-    ctrl.open_correction_for_last()
+        # « Corriger X » : X est cherché dans le DOCUMENT via UIA (issue #25),
+        # pas seulement dans les souffles mémorisés.
+        ctrl.correct_target(processed.target_arg, getattr(processed, "occurrence", 0))
+    else:
+        ctrl.open_correction_for_last()
     ctrl.hud.set_state(MicState.LISTENING)
     ctrl.injection_logger.log_action(
         "command_executed", intent=processed.intent.value, target_arg=processed.target_arg

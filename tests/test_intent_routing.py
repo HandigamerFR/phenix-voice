@@ -176,3 +176,15 @@ def test_filet_de_commandes_desactive_en_epellation():
     assert calls == []
     assert acoustic_match_for_mode(protector, segment, False) == ("Effacer ça", 0.05)
     assert calls == [segment]
+
+
+def test_corriger_texte_route_vers_la_cible_uia():
+    """« Corriger X » n'utilise plus seulement le ShadowBuffer."""
+    ctrl = make_ctrl()
+    calls: list[tuple] = []
+    ctrl.correct_target = lambda target, occ: calls.append((target, occ))
+    processed = make_processed(VoiceIntentType.OPEN_CORRECTION)
+    processed.target_arg = "machin"
+    processed.occurrence = 2
+    dispatch_intent(ctrl, processed, make_result(), None, None)
+    assert calls == [("machin", 2)]

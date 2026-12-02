@@ -292,8 +292,43 @@ class CorrectionMixin:
         except Exception as e:
             self.injection_logger.log_action("focus_restore_error", error=repr(e))
 
+    def correct_target(self, target: str, occurrence: int = 0) -> None:
+        """« Corriger X » : trouve X dans le document cible et ouvre la correction sur cette plage."""
+        spans = self.target_reader.find(target)
+        if not spans:
+            self.hud.set_transcript(f"[Texte « {target} » introuvable dans la fenêtre cible]", 0.0)
+            self.injection_logger.log_action("correction_target_not_found", target=target)
+            return
+        index = max(0, min(occurrence or 1, len(spans)) - 1)
+        span = spans[index]
+        self.target_reader.select(span)
+        self._uia_correction_span = span
+        self._correction_open = True
+        self._pending_correction_text = span.text
+        self.hud.show_correction_panel(span.text, [], learn_enabled=self._learn_on_correction)
+        self.injection_logger.log_action(
+            "correction_target_found", target=target, count=len(spans), selected=index + 1
+        )
+        if len(spans) > 1:
+            self.hud.set_transcript(
+                f"[{len(spans)} occurrences — sélection n°{index + 1}; dites « occurrence N » pour une autre]",
+                0.0,
+            )
+
     def _perform_replacement(self, new_text: str, learn: bool) -> None:
         """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
+        span = getattr(self, "_uia_correction_span", None)
+        if span is not None:
+            # Correction d'une plage arbitraire du document (issue #25) : on ne
+            # touche pas au ShadowBuffer, la source est le texte cible UIA.
+            ok = self.target_reader.replace(span, new_text)
+            self._uia_correction_span = None
+            self.injection_logger.log_action(
+                "uia_replacement_applied", ok=ok, text=new_text
+            )
+            self._close_correction_bar()
+            self.hud.set_transcript(new_text, 0.0, "[Correction appliquée dans le document]")
+            return
         # Si l'utilisateur a édité manuellement dans le HUD, redonner le focus à la fenêtre cible avant d'envoyer Backspace/texte
         self._restore_correction_target_focus()
         self.hud.hide_symbol_choice()
@@ -368,6 +403,7 @@ class CorrectionMixin:
         if self._correction_open:
             self._correction_open = False
             self._pending_correction_text = ""
+            self._uia_correction_span = None
             self.hud.hide_correction_panel()
             # La fenêtre d'épellation ouverte DEPUIS la correction perd son contexte : on la ferme aussi.
             if self._spelling_from_correction:

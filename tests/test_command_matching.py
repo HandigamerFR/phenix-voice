@@ -217,6 +217,15 @@ def test_doubled_non_command_stays_dictation_with_full_text() -> None:
     assert r.text_to_inject == "Bonjour tout le monde bonjour tout le monde"
 
 
+def test_corriger_texte_avec_occurrence():
+    """« Corriger machin occurrence deux » garde la cible et le numéro d'occurrence."""
+    proc = HybridPunctuationProcessor()
+    r = proc.process("Corriger machin occurrence deux")
+    assert r.intent == VoiceIntentType.OPEN_CORRECTION
+    assert r.target_arg == "machin"
+    assert r.occurrence == 2
+
+
 def test_collapse_repeated_utterance_unit() -> None:
     from phenix_voice.postprocess.rules import collapse_repeated_utterance
 

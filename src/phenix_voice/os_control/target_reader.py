@@ -10,7 +10,16 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class Span:
+    """Plage de caractères `(début, fin)` dans le document cible."""
+
+    start: int
+    end: int
+    text: str
 
 
 @dataclass(frozen=True)
@@ -23,9 +32,15 @@ class TargetText:
 
 
 class TargetTextReader(Protocol):
-    """Interface commune : `read() -> TargetText | None`."""
+    """Interface commune : lecture, recherche d'occurrences et remplacement validé."""
 
     def read(self) -> TargetText | None: ...
+
+    def find(self, text: str) -> list[Span]: ...
+
+    def select(self, span: Span) -> bool: ...
+
+    def replace(self, span: Span, new_text: str) -> bool: ...
 
 
 class NoOpTargetReader:
@@ -35,30 +50,53 @@ class NoOpTargetReader:
         """Retourne toujours `None`."""
         return None
 
+    def find(self, text: str) -> list[Span]:
+        """Aucune occurrence sans UI."""
+        return []
+
+    def select(self, span: Span) -> bool:
+        """Sélection impossible sans UI."""
+        return False
+
+    def replace(self, span: Span, new_text: str) -> bool:
+        """Remplacement impossible sans UI."""
+        return False
+
 
 class UIAReader:
     """Lecture via `uiautomation` (Windows, chargé paresseusement)."""
 
-    def read(self) -> TargetText | None:
-        """Lit la valeur du contrôle focalisé ; retourne `None` si indisponible."""
+    @staticmethod
+    def _full_text(control: Any) -> str:
+        """Lit le texte complet du contrôle via ValuePattern, puis TextPattern."""
+        try:
+            text = str(control.GetValuePattern().Value or "")
+            if text:
+                return text
+        except Exception:
+            pass
+        try:
+            return str(control.GetTextPattern().DocumentRange.GetText(-1) or "")
+        except Exception:
+            return ""
+
+    def _focused(self) -> Any | None:
         try:
             import uiautomation
         except ImportError:
             return None
         try:
-            control = uiautomation.GetFocusedControl()
-            if control is None:
-                return None
-            text = ""
-            try:
-                text = str(control.GetValuePattern().Value or "")
-            except Exception:
-                pass
-            if not text:
-                try:
-                    text = str(control.GetTextPattern().DocumentRange.GetText(-1) or "")
-                except Exception:
-                    pass
+            return uiautomation.GetFocusedControl()
+        except Exception:
+            return None
+
+    def read(self) -> TargetText | None:
+        """Lit la valeur du contrôle focalisé ; retourne `None` si indisponible."""
+        control = self._focused()
+        if control is None:
+            return None
+        try:
+            text = self._full_text(control)
             if not text:
                 return None
             caret = -1
@@ -73,6 +111,56 @@ class UIAReader:
             return TargetText(text=text[-400:], caret=min(caret, len(text)), window=window)
         except Exception:
             return None
+
+    def find(self, text: str) -> list[Span]:
+        """Trouve toutes les occurrences (insensibles à la casse), plafonnées à 50."""
+        if not text or not text.strip():
+            return []
+        control = self._focused()
+        if control is None:
+            return []
+        full = self._full_text(control)
+        needle = text.strip().casefold()
+        haystack = full.casefold()
+        spans: list[Span] = []
+        start = 0
+        while len(spans) < 50:
+            idx = haystack.find(needle, start)
+            if idx < 0:
+                break
+            spans.append(Span(idx, idx + len(needle), full[idx : idx + len(needle)]))
+            start = idx + max(1, len(needle))
+        return spans
+
+    def select(self, span: Span) -> bool:
+        """Sélectionne l'occurrence dans le document via TextPattern."""
+        control = self._focused()
+        if control is None:
+            return False
+        try:
+            full = self._full_text(control)
+            index = full[: span.start].casefold().count(span.text.casefold())
+            pattern = control.GetTextPattern()
+            current = pattern.DocumentRange.FindText(span.text, False, True)
+            for _ in range(index):
+                if current is None:
+                    return False
+                current = current.FindText(span.text, False, True)
+            return bool(current is not None and current.Select())
+        except Exception:
+            return False
+
+    def replace(self, span: Span, new_text: str) -> bool:
+        """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""
+        control = self._focused()
+        if control is None:
+            return False
+        try:
+            full = self._full_text(control)
+            updated = full[: span.start] + new_text + full[span.end :]
+            return bool(control.GetValuePattern().SetValue(updated))
+        except Exception:
+            return False
 
 
 def build_target_reader(enabled: bool | None = None) -> TargetTextReader:
