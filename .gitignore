@@ -50,3 +50,6 @@ corpus/mfa_aligned/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Comptes rendus de dictée terrain (fichiers utilisateur, non versionnes)
+Dict*.txt
