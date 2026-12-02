@@ -5,7 +5,6 @@ Correction Anti-Dérive & Contrôle Micro 3 États sans conflit avec Dragon).
 from __future__ import annotations
 
 import argparse
-import ctypes
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -14,11 +13,8 @@ import sys
 import threading
 import time
 import traceback
-import wave
 from typing import Any
 import numpy as np
-import sounddevice as sd
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from phenix_voice.profile.snapshot import (
@@ -32,7 +28,7 @@ from phenix_voice.audio.fingerprints import AcousticCommandProtector
 from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
-from phenix_voice.postprocess.coherence import is_textual_only_correction, build_contextual_prompt
+from phenix_voice.postprocess.coherence import build_contextual_prompt
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
@@ -49,10 +45,10 @@ from phenix_voice.postprocess.punctuation import (
     text_to_nato_spelling,
 )
 from phenix_voice.stt.engine import WhisperDirectMLEngine
+from phenix_voice.services.correction import CorrectionMixin
+from phenix_voice.services.mic_state import MicStateMixin
 from phenix_voice.ui.hud import MicState, PhenixHUD
 
-# Chargé après tous les imports : `ctypes.WinDLL` n'est qu'un handle Win32 utilisé par les handlers.
-user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 # En mode épellation, la fenêtre n'écoute QUE les lettres / chiffres / symboles /
 # espace (DICTATION convertie en alphabet radio) + la commande de sortie, la
@@ -124,7 +120,7 @@ def insert_chunk_at_cursor(pending: str, chunk: str, cursor: int) -> tuple[str, 
     return pending[:pos] + chunk + pending[pos:], pos + len(chunk)
 
 
-class PhenixVoiceController:
+class PhenixVoiceController(CorrectionMixin, MicStateMixin):
     """Orchestrateur temps réel :
     Capture Micro -> Silero VAD -> Whisper GPU AMD -> Arbitre de Plausibilité -> Shadow Buffer & HUD.
     """
@@ -253,15 +249,6 @@ class PhenixVoiceController:
         # cible est bien touchée.
         self.injection_logger.log_action("edit_field_clicked", field=field, cursor=cursor)
 
-    def _on_speech_state_change(self, speaking: bool) -> None:
-        """Met à jour l'indicateur visuel du HUD (`SPEAKING` / `LISTENING`) selon l'état du VAD."""
-        if self.engine is None or not self._running or self.is_muted or self.is_sleeping:
-            return
-        if speaking:
-            self.hud.set_state(MicState.SPEAKING)
-        else:
-            self.hud.set_state(MicState.LISTENING)
-
     def _on_segment_ready(self, segment: np.ndarray) -> None:
         """Enfile un segment de souffle complet dans `_segment_queue` pour le thread STT."""
         if not self._running or self.engine is None or self.is_muted:
@@ -270,105 +257,6 @@ class PhenixVoiceController:
             self._segment_queue.put_nowait(segment)
         except queue.Full:
             pass
-
-    def _normalize_source_arg(self, source_or_checked: Any = "ui") -> str:
-        """Convertit l'argument reçu d'un slot Qt (`bool`) ou d'un raccourci (`str`) en identifiant de source."""
-        # QPushButton.clicked(bool) passe False/True ; hotkeys peut passer "hotkey"
-        if isinstance(source_or_checked, bool):
-            return "ui"
-        if isinstance(source_or_checked, str):
-            return source_or_checked
-        return "ui"
-
-    def toggle_mute(self, source_or_checked: Any = "ui", **details) -> None:
-        """Allume ou coupe totalement le micro (F8, bouton HUD, ou autre)."""
-        # hotkeys envoie source="hotkey" en mot-clé : il atterrit dans
-        # **details (le paramètre s'appelle source_or_checked). Sans ce
-        # retrait, log_action recevait source en double -> TypeError ->
-        # le fallback du listener rappelait on_toggle_mute() et la seconde
-        # bascule annulait la premiere : F8 n'avait aucun effet (19/11).
-        source = self._normalize_source_arg(details.pop("source", source_or_checked))
-        if self.engine is None:
-            self.injection_logger.log_action(
-                "mic_toggle_ignored", source=source, reason="engine_not_ready", **details
-            )
-            return
-        prev_muted = self.is_muted
-        self.is_muted = not self.is_muted
-        if self.is_muted:
-            self.capture.set_paused(True)
-            self.hud.set_state(MicState.MUTED)
-        else:
-            self.is_sleeping = False
-            self.capture.set_paused(False)
-            self.processor.reset_context()
-            self.hud.set_state(MicState.LISTENING)
-        self.injection_logger.log_action(
-            "mic_state_changed",
-            source=source,
-            previous_muted=prev_muted,
-            muted=self.is_muted,
-            sleeping=self.is_sleeping,
-            **details,
-        )
-
-    def mute_mic_completely(self, source: str = "voice") -> None:
-        """Coupe totalement le micro (ex. commande vocale « Couper Phénix »)."""
-        if self.engine is None:
-            self.injection_logger.log_action(
-                "mic_mute_ignored", source=source, reason="engine_not_ready"
-            )
-            return
-        prev_muted = self.is_muted
-        self.is_muted = True
-        self.capture.set_paused(True)
-        self.hud.set_state(MicState.MUTED)
-        self.injection_logger.log_action(
-            "mic_state_changed",
-            source=source,
-            previous_muted=prev_muted,
-            muted=True,
-            sleeping=self.is_sleeping,
-            via="voice_command",
-        )
-
-    def toggle_sleep(self, source_or_checked: Any = "ui", **details) -> None:
-        """Bascule entre Écoute Active et Veille vocale (« Phénix repos » / F9)."""
-        # Même retrait que toggle_mute : source="hotkey" vient de hotkeys.py
-        # via **details et ferait doublon avec le mot-clé source du log (F9).
-        source = self._normalize_source_arg(details.pop("source", source_or_checked))
-        if self.engine is None:
-            self.injection_logger.log_action(
-                "sleep_toggle_ignored", source=source, reason="engine_not_ready", **details
-            )
-            return
-        prev_sleeping = self.is_sleeping
-        prev_muted = self.is_muted
-        if self.is_muted:
-            # Si le micro était coupé, F9 le passe en veille vocale
-            self.is_muted = False
-            self.is_sleeping = True
-            self.capture.set_paused(False)
-            self.hud.set_state(MicState.SLEEPING)
-        else:
-            self.is_sleeping = not self.is_sleeping
-            if self.is_sleeping:
-                self.hud.set_state(MicState.SLEEPING)
-            else:
-                self.processor.reset_context()
-                self.hud.set_state(MicState.LISTENING)
-        self.injection_logger.log_action(
-            "sleep_state_changed",
-            source=source,
-            previous_sleeping=prev_sleeping,
-            sleeping=self.is_sleeping,
-            previous_muted=prev_muted,
-            muted=self.is_muted,
-            **details,
-        )
-        # La veille vocale ferme la fenêtre d'épellation (la reprise n'est pas mémorisée).
-        if self.is_sleeping:
-            self._exit_spelling_mode()
 
     # --- Studio d'étalonnage ouvert depuis l'application -------------------
     def open_calibration_studio(self) -> None:
@@ -404,222 +292,6 @@ class PhenixVoiceController:
             self._sleep_before_studio = False
             if self.is_sleeping:
                 self.toggle_sleep("studio_closed")
-
-    def open_correction_for_last(self) -> None:
-        """Ouvre le volet de correction sur le dernier segment dicté."""
-        last = self.shadow_buffer.last_segment
-        if last is None:
-            self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
-            return
-        # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter la correction même si le HUD prend le focus
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
-                self._correction_target_hwnd = fg
-        except Exception:
-            pass
-        self._correction_open = True
-        self._learn_on_correction = True
-        self._pending_correction_text = last.injected_text.strip()
-        self.hud.hide_symbol_choice()
-        # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le
-        # chemin chaud de la dictée) et ne propose que des pistes à valider.
-        grammar_hint = ""
-        grammar_fixes: list[tuple[str, str, int]] = []
-        try:
-            context, sentence_segments = self.shadow_buffer.current_sentence()
-            issues = self.grammar_checker.check(context)
-            hints = []
-            for issue in issues[:3]:
-                if not issue.suggestions:
-                    continue
-                bad = context[issue.start : issue.end]
-                good = issue.suggestions[0]
-                hints.append(f"« {bad} » → « {good} »")
-                corrected = context[: issue.start] + good + context[issue.end :]
-                grammar_fixes.append((f"🔧 {bad} → {good}", corrected, len(sentence_segments)))
-            grammar_hint = " · ".join(hints)
-            self.injection_logger.log_action("grammar_check", issues=len(issues), hint=grammar_hint)
-        except Exception as e:
-            self.injection_logger.log_action("grammar_check_failed", error=repr(e))
-        self.hud.show_correction_panel(
-            last.injected_text,
-            last.alternatives[:9],
-            learn_enabled=self._learn_on_correction,
-            origins=last.alternative_origins[:9],
-            grammar_hint=grammar_hint,
-            grammar_fixes=grammar_fixes,
-        )
-
-    def apply_grammar_replacement(self, new_text: str, count: int) -> None:
-        """Applique une suggestion grammaticale : remplace les `count` souffles de la phrase."""
-        old, seg = self.shadow_buffer.replace_last_n(new_text, count, discard_audio=False)
-        self.injection_logger.log_action(
-            "grammar_replacement_applied",
-            removed=len(old),
-            count=count,
-            text=new_text,
-        )
-        self.hud.set_transcript(
-            new_text, 0.0, f"[Correction grammaticale — {len(old)} souffle(s) remplacé(s)]"
-        )
-        if seg is not None:
-            self._pending_correction_text = ""
-
-    def add_spoken_form_from_correction(self, written_text: str) -> None:
-        """Ajoute une forme orale personnelle depuis le volet de correction :
-        « si tu entends [segment dicté], écris [texte saisi] » (dictionnaire
-        personnel `user_data/spoken_forms.json`, prioritaire sur les règles)."""
-        last = self.shadow_buffer.last_segment
-        written = (written_text or "").strip()
-        if last is None or not written:
-            self.hud.set_transcript("[Aucune forme orale à ajouter]", 0.0)
-            return
-        heard = (last.raw_text or "").strip()
-        ok = self.processor.spoken_forms.add(heard, written)
-        # Le fragment réellement enseigné (diff) si dispo, sinon la phrase entière
-        recorded = getattr(self.processor.spoken_forms, "last_recorded", None)
-        h, w = recorded if (ok and recorded) else (heard, written)
-        if ok:
-            msg = f"[Forme orale ajoutée : « {h} » → « {w} »]"
-        else:
-            msg = "[Forme orale non ajoutée (texte identique ou trop court)]"
-        self.hud.set_transcript(msg, 0.0)
-        self.injection_logger.log_action(
-            "spoken_form_added",
-            heard=heard,
-            written=written,
-            form_heard=h,
-            form_written=w,
-            ok=ok,
-        )
-
-    def toggle_correction_learn_mode(self) -> None:
-        """Bascule entre « Corriger & Apprendre » et « Corriger SANS apprendre (Oups) »."""
-        self._learn_on_correction = not self._learn_on_correction
-        last = self.shadow_buffer.last_segment
-        if last is not None and self._correction_open:
-            self.hud.show_correction_panel(
-                last.injected_text,
-                last.alternatives[:9],
-                learn_enabled=self._learn_on_correction,
-            )
-
-    def apply_correction_choice(self, choice_1_based: int) -> None:
-        """Propose l'alternative choisie (1, 2 ou 3) dans le champ de correction.
-
-        AUCUNE insertion immédiate : la proposition reste dans le champ et
-        l'utilisateur valide ensuite explicitement (« Valider la correction »
-        ou bouton [Appliquer la correction]). Il a toujours le droit de
-        changer d'avis ou de s'être trompé.
-        """
-        last = self.shadow_buffer.last_segment
-        if last is None:
-            self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
-            return
-        idx = choice_1_based - 1
-        if idx < 0 or idx >= len(last.alternatives):
-            self.hud.set_transcript(f"[Alternative {choice_1_based} indisponible]", 0.0)
-            return
-        replacement = last.alternatives[idx]
-        # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter après validation
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
-                self._correction_target_hwnd = fg
-        except Exception:
-            pass
-        self._correction_open = True
-        self._pending_correction_text = replacement
-        self.hud.show_correction_panel(
-            last.injected_text,
-            last.alternatives[:9],
-            learn_enabled=self._learn_on_correction,
-        )
-        self.hud.set_correction_edit_text(replacement, cursor=len(replacement))
-        self.hud.set_transcript(
-            replacement,
-            0.0,
-            f"[Alternative {choice_1_based} proposée dans le champ — validez pour insérer]",
-        )
-        self.injection_logger.log_action(
-            "correction_choice_proposed",
-            choice_index=choice_1_based,
-            text=replacement,
-            applied=False,
-        )
-
-    def set_pending_correction_text(self, new_text: str) -> None:
-        """Met à jour le texte de correction en attente (sans rogner les espaces) et synchronise le miroir d'épellation."""
-        if self._correction_open:
-            # PAS de .strip() : un espace ajouté à la main dans le champ doit
-            # survivre aux resynchronisations suivantes (seuls les retours à la
-            # ligne résiduels sont rognés — le champ est monoligne).
-            self._pending_correction_text = new_text.strip("\r\n")
-            # Synchroniser le miroir de la fenêtre d'épellation ouverte depuis la correction
-            if self._spelling_mode:
-                self.hud.set_spelling_text(self._pending_correction_text)
-
-    def apply_manual_correction(self, new_text: str) -> None:
-        """Applique la correction saisie manuellement dans le champ du volet de correction."""
-        cleaned = new_text.strip()
-        if cleaned:
-            self._pending_correction_text = cleaned
-            self._perform_replacement(cleaned, learn=self._learn_on_correction)
-
-    def apply_pending_correction(self) -> None:
-        """Valide explicitement la correction en attente (proposition dictée ou texte courant du volet)."""
-        if not self._correction_open:
-            self.hud.set_transcript("[Aucune correction en cours à valider]", 0.0)
-            return
-        text = self._pending_correction_text.strip()
-        if not text:
-            last = self.shadow_buffer.last_segment
-            text = last.injected_text.strip() if last else ""
-        if text:
-            self._perform_replacement(text, learn=self._learn_on_correction)
-
-    def enter_spelling_mode(self) -> None:
-        """Ouvre la fenêtre d'épellation séparée (depuis la correction ou à tout moment).
-
-        - Depuis la correction : champ pré-rempli avec le texte en attente, modifiable ;
-          les lettres dictées s'ajoutent, rien n'est inséré avant validation explicite.
-        - Hors correction : le texte épelé est inséré directement dans l'éditeur cible.
-        """
-        if self._spelling_mode:
-            return
-        self._spelling_mode = True
-        self._spelling_casing.reset()  # casse repartie à zéro à chaque entrée
-        self._spelling_from_correction = self._correction_open
-        # Pas de .strip() ici non plus : un espace ajouté à la main avant
-        # d'ouvrir l'épellation doit être conservé dans le pré-rempli.
-        prefill = self._pending_correction_text if self._correction_open else ""
-        self.hud.show_spelling_window(prefill, from_correction=self._correction_open)
-        self.injection_logger.log_action(
-            "spelling_mode_entered", from_correction=self._correction_open
-        )
-
-    def _exit_spelling_mode(self) -> None:
-        """Sortie du mode épellation (voix « Fin épellation » / « Passer en mode dictée » ou ✕)."""
-        was_active = self._spelling_mode
-        self._spelling_mode = False
-        self._spelling_casing.reset()
-        self._spelling_from_correction = False
-        self.hud.hide_spelling_window()
-        if was_active:
-            self.injection_logger.log_action("spelling_mode_exited")
-
-    def set_spelling_text_from_ui(self, new_text: str) -> None:
-        """Édition manuelle dans la fenêtre d'épellation (depuis la correction) → texte en attente."""
-        if self._correction_open:
-            # Conservation stricte des espaces saisis à la main (un espace ajouté
-            # entre deux mots épelés doit survivre au souffle suivant) ; seuls
-            # les retours à la ligne résiduels sont rognés.
-            cleaned = new_text.strip("\r\n")
-            self._pending_correction_text = cleaned
-            self.hud.set_correction_edit_text(cleaned)
 
     def toggle_help(self) -> None:
         """Affiche ou masque le panneau d'aide contextuelle « Que puis-je dire ? »."""
@@ -702,144 +374,6 @@ class PhenixVoiceController:
                 + common
             )
         return f"{state}<br><br>{cmds}"
-
-    def _restore_correction_target_focus(self) -> None:
-        """Redonne le focus Win32 à la fenêtre active lors de l'ouverture de « Corriger ça » avant d'injecter."""
-        hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
-        if hwnd:
-            try:
-                for _ in range(3):
-                    user32.SetForegroundWindow(hwnd)
-                    time.sleep(0.04)
-                    if int(user32.GetForegroundWindow() or 0) == hwnd:
-                        break
-            except Exception:
-                pass
-
-    def _perform_replacement(self, new_text: str, learn: bool) -> None:
-        """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
-        # Si l'utilisateur a édité manuellement dans le HUD, redonner le focus à la fenêtre cible avant d'envoyer Backspace/texte
-        self._restore_correction_target_focus()
-        self.hud.hide_symbol_choice()
-        old_seg, _ = self.shadow_buffer.replace_last(new_text, discard_audio=not learn)
-        self._close_correction_bar()
-
-        # Classification de la correction : règle de texte (ponctuation/casse/
-        # espaces uniquement) vs erreur de reconnaissance audio. Une correction
-        # de texte ne doit JAMAIS polluer l'apprentissage audio (LoRA).
-        textual = old_seg is not None and is_textual_only_correction(
-            old_seg.injected_text, new_text
-        )
-
-        if textual and learn:
-            # Règle de texte validée : tracée dans le journal SANS échantillon WAV.
-            self._save_learned_correction_sample(
-                None, old_seg.injected_text, new_text, kind="textual"
-            )
-            mode_tag = "✏️ Corrigé — règle texte (pas d'apprentissage audio)"
-        elif textual:
-            mode_tag = "🛡️ Corrigé SANS apprendre (règle texte)"
-        elif old_seg is not None and learn and old_seg.audio_pcm is not None:
-            # Snapshot de sécurité avant d'apprendre une correction (anti-dérive / rollback)
-            self.snapshot_manager.create_snapshot("avant_correction")
-            self._save_learned_correction_sample(
-                old_seg.audio_pcm, old_seg.raw_text, new_text, kind="acoustic"
-            )
-            mode_tag = "🧠 Corrigé & Appris pour LoRA"
-        else:
-            mode_tag = "🛡️ Corrigé SANS apprendre (Audio écarté)"
-
-        self.hud.set_transcript(new_text, 0.0, f"[{mode_tag}]")
-
-    def oups_scratch_without_learning(self) -> None:
-        """Efface immédiatement le dernier souffle et détruit son audio (protection anti-dérive)."""
-        self._close_correction_bar()
-        self.hud.hide_symbol_choice()
-        erased = self.shadow_buffer.scratch_last(discard_audio=True)
-        if erased is not None:
-            self.hud.set_transcript(
-                "[Souffle effacé — Audio détruit (« Annuler sans apprendre »)]", 0.0
-            )
-
-    def replay_last_segment(self) -> None:
-        """« Écouter le segment » : rejoue l'audio du souffle à corriger, micro coupé pendant la lecture."""
-        seg = self.shadow_buffer.last_segment
-        if seg is None or seg.audio_pcm is None:
-            self.hud.set_transcript("[Aucun audio disponible pour ce segment]", 0.0)
-            self.injection_logger.log_action("replay_unavailable", has_segment=seg is not None)
-            return
-        self.capture.set_paused(True)
-        duration_ms = int(len(seg.audio_pcm) / 16000.0 * 1000.0)
-        try:
-            sd.play(seg.audio_pcm, samplerate=16000)
-        except Exception as e:
-            self.capture.set_paused(False)
-            self.injection_logger.log_action("replay_failed", error=repr(e))
-            return
-        self.injection_logger.log_action("replay_started", duration_ms=duration_ms)
-        # QTimer vit dans le thread GUI (le clic sur le bouton aussi) : on
-        # rallie le micro après la lecture, sans bloquer l'interface.
-        QTimer.singleShot(max(100, duration_ms + 150), self._resume_after_replay)
-
-    def _resume_after_replay(self) -> None:
-        """Réactive la capture après « Écouter le segment », sauf si l'utilisateur a coupé/mis en veille."""
-        if not self.is_muted and not self.is_sleeping:
-            self.capture.set_paused(False)
-        self.injection_logger.log_action("replay_finished")
-
-    def _close_correction_bar(self) -> None:
-        """Ferme la fenêtre de correction (et la fenêtre d'épellation si elle en dépendait) sans rien injecter."""
-        if self._correction_open:
-            self._correction_open = False
-            self._pending_correction_text = ""
-            self.hud.hide_correction_panel()
-            # La fenêtre d'épellation ouverte DEPUIS la correction perd son contexte : on la ferme aussi.
-            if self._spelling_from_correction:
-                self._exit_spelling_mode()
-
-    def _save_learned_correction_sample(
-        self,
-        audio_pcm: np.ndarray | None,
-        heard_text: str,
-        corrected_text: str,
-        kind: str = "acoustic",
-    ) -> None:
-        """Enregistre le couple (Audio WAV, Texte corrigé) validé pour le futur Fine-Tuning LoRA.
-
-        `kind="textual"` : correction de règle de texte (ponctuation/casse/espace)
-        — journalisée pour diagnostic SANS échantillon audio (`audio_pcm=None`),
-        afin de ne jamais polluer l'apprentissage acoustique.
-        """
-        try:
-            out_dir = Path("user_data/corrections_learned")
-            out_dir.mkdir(parents=True, exist_ok=True)
-            ts = time.strftime("%Y%m%d_%H%M%S")
-            wav_path: Path | None = None
-            if audio_pcm is not None:
-                wav_path = out_dir / f"corr_{ts}.wav"
-                pcm16 = np.clip(audio_pcm * 32767.0, -32768, 32767).astype(np.int16)
-                with wave.open(str(wav_path), "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(16000)
-                    wf.writeframes(pcm16.tobytes())
-
-            with open(out_dir / "corrections_log.jsonl", "a", encoding="utf-8") as f:
-                f.write(
-                    json.dumps(
-                        {
-                            "timestamp": ts,
-                            "wav": str(wav_path) if wav_path is not None else None,
-                            "heard_text": heard_text,
-                            "corrected_text": corrected_text,
-                            "kind": kind,
-                        },
-                        ensure_ascii=False,
-                    )
-                    + "\n"
-                )
-        except Exception:
-            pass
 
     def _stt_worker_loop(self) -> None:
         """Boucle principale du thread STT : charge Whisper DirectML, consomme les souffles et route les intentions."""

@@ -71,6 +71,10 @@ machine de l'auteur se sautent automatiquement ailleurs.
 
 - **Langue** : commentaires, docstrings et noms de symboles **en français**
   (choix de design assumé du projet).
+- **Commentaires obligatoires** : docstring de module/classe/fonction et
+  commentaire en ligne sur toute logique non évidente (seuils, Win32, signaux Qt
+  vers le thread GUI, garde-fou anti-dérive). Le code doit rester lisible par
+  quelqu'un qui n'a pas écrit la ligne — y compris l'auteur lui-même des mois plus tard.
 - **Commits** : messages en **ASCII** (pas d'accents ni de caractères
   spéciaux), à l'impératif, avec un corps expliquant le *pourquoi*.
   Exemple : `fix: garde-fou DTW - template doit etre une commande Phenix`.

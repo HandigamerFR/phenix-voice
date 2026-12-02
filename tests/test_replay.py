@@ -32,11 +32,11 @@ def make_ctrl(audio, muted=False, sleeping=False):
 def test_replay_coupe_le_micro_et_joue_laudio(monkeypatch):
     played: list[tuple] = []
     monkeypatch.setattr(
-        "phenix_voice.main.sd.play",
+        "phenix_voice.services.correction.sd.play",
         lambda data, samplerate: played.append((samplerate, len(data))),
     )
     monkeypatch.setattr(
-        "phenix_voice.main.QTimer.singleShot",
+        "phenix_voice.services.correction.QTimer.singleShot",
         lambda ms, cb: None,
     )
     ctrl = make_ctrl(np.zeros(16000, dtype=np.float32))
