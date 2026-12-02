@@ -32,8 +32,40 @@ _NUMERIC_SEP_RE = re.compile(r"(?<=\d)[.,:/](?=\d)")
 # Fins de phrase dictées après lesquelles une majuscule est justifiée.
 _SENTENCE_END_CHARS = frozenset(".!?…")
 
-# Caractères devant lesquels AUCUN espace de liaison n'est ajouté.
+_OPENING_BRACKETS = "([{"
+_CLOSING_BRACKETS = ")]}»"
+
+# Signes qui ne tolèrent jamais d'espace devant (typographie française).
 NO_SPACE_BEFORE = frozenset(".,;:!?)]}»…«'\"")
+
+
+def adapt_typography_to_target(text: str, preceding_char: str | None) -> str:
+    """Ajuste l'espace avant un souffle d'après le **caractère réel** du document cible.
+
+    Le contexte dicté (`adapt_chunk_to_context`) ne voit pas ce que l'utilisateur
+    a tapé : avec UI Automation on sait enfin ce qui précède le curseur (issue #25).
+    La fonction ne touche jamais au contenu, seulement à l'espace de liaison.
+    """
+    if not text:
+        return text
+    before = preceding_char or ""
+    starts_with_space = text[0] in " \t\n"
+    first = text[0]
+    if first in NO_SPACE_BEFORE:
+        # Virgule, point, parenthèse fermante… : jamais d'espace ajouté.
+        return text.lstrip(" \t") if starts_with_space else text
+    needs_space = False
+    if first in _OPENING_BRACKETS:
+        # « mot (… » : espace avant une parenthèse ouvrante après un mot.
+        needs_space = bool(before) and (before.isalnum() or before in _CLOSING_BRACKETS)
+    elif before and before in _CLOSING_BRACKETS and first.isalnum():
+        needs_space = True
+    elif first == "-" and len(text) > 1 and text[1].isalnum() and before.isalnum():
+        # Trait d'union dans un mot composé : on ne sépare pas « petit-fils ».
+        return text.lstrip(" \t") if starts_with_space else text
+    if not needs_space or starts_with_space or not before or before.isspace():
+        return text
+    return " " + text
 
 
 def _clip_tail(text: str, limit: int) -> str:

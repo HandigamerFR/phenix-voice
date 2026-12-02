@@ -29,7 +29,10 @@ from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
 from phenix_voice.os_control.target_reader import build_target_reader
-from phenix_voice.postprocess.coherence import build_contextual_prompt
+from phenix_voice.postprocess.coherence import (
+    adapt_typography_to_target,
+    build_contextual_prompt,
+)
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
@@ -171,6 +174,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self.arbitrator = PlausibilityArbitrator(enable_strict_dictionary=strict_dictionary)
         # Lecture du texte cible (issue #25) : prototype, journalisé sans contenu.
         self.target_reader = build_target_reader()
+        self._last_target_text = ""  # cache UIA du dernier souffle (une seule lecture par segment)
         # Contrôle grammatical inter-souffles : optionnel, jamais automatique (issue #23).
         self.grammar_checker = build_grammar_checker()
         self.processor = HybridPunctuationProcessor(enable_strict_dictionary=strict_dictionary)
@@ -447,6 +451,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 # est ajouté AVANT la transcription — comme Dragon, on profite
                 # du mot précédent pour écrire le suivant directement juste.
                 target = self.target_reader.read()
+                self._last_target_text = target.text if target else ""
                 prompt_ctx = self.shadow_buffer.recent_context()
                 result = self.engine.transcribe(
                     segment,
@@ -992,6 +997,13 @@ def _handle_dictation(
                 f"[Proposition de correction{mode_tag} — cliquez « Appliquer » ou dites « Valider la correction »]",
             )
         else:
+            # Issue #25 : la typographie tient compte du caractère réellement
+            # présent dans le document avant le curseur (texte tapé inclus).
+            # Le texte UIA a déjà été lu avant la transcription : on réutilise
+            # ce cache au lieu de faire une seconde lecture coûteuse.
+            preceding = getattr(ctrl, "_last_target_text", "")
+            if preceding:
+                inject_text = adapt_typography_to_target(inject_text, preceding[-1])
             seg_alternatives = (
                 processed.symbol_choices
                 if show_symbol_popup

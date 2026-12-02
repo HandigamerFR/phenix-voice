@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from phenix_voice.postprocess.coherence import (
     adapt_chunk_to_context,
+    adapt_typography_to_target,
     build_contextual_prompt,
     is_textual_only_correction,
     strip_auto_punctuation,
@@ -59,6 +60,22 @@ def test_contextual_prompt_budget_cible_tronque():
     )
     assert prompt is not None
     assert len(prompt) <= len("Texte cible : ") + 20
+
+
+def test_typographie_parenthere_ouvrante_apres_un_mot():
+    assert adapt_typography_to_target("(exemple", "mot") == " (exemple"
+    assert adapt_typography_to_target("(exemple", "") == "(exemple"
+
+
+def test_typographie_jamais_d_espace_devant_la_ponctuation():
+    assert adapt_typography_to_target(", suite", "mot") == ", suite"
+    assert adapt_typography_to_target(", suite", " ") == ", suite"
+
+
+def test_typographie_apres_parenthere_fermante_et_trait_d_union():
+    assert adapt_typography_to_target("suite", ")") == " suite"
+    assert adapt_typography_to_target("-fils", "petit") == "-fils"
+    assert adapt_typography_to_target(" (exemple", "mot") == " (exemple"
 
 
 # --- strip_auto_punctuation -------------------------------------------------
