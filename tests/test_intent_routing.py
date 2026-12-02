@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from phenix_voice.main import _INTENT_HANDLERS, dispatch_intent
+import numpy as np
+
+from phenix_voice.main import _INTENT_HANDLERS, acoustic_match_for_mode, dispatch_intent
 from phenix_voice.postprocess.punctuation import VoiceIntentType
 
 
@@ -158,3 +160,19 @@ def test_intention_inconnue_sans_effet():
     ctrl = make_ctrl()
     assert dispatch_intent(ctrl, make_processed("inconnu"), make_result(), None, None) is True
     assert ctrl.calls == []
+
+
+def test_filet_de_commandes_desactive_en_epellation():
+    """« Alpha » ne doit pas être arbitré en « Effacer ça » puis ignoré."""
+    calls: list[np.ndarray] = []
+
+    def match(segment):
+        calls.append(segment)
+        return ("Effacer ça", 0.05)
+
+    protector = SimpleNamespace(match_command=match)
+    segment = np.zeros(16000, dtype=np.float32)
+    assert acoustic_match_for_mode(protector, segment, True) is None
+    assert calls == []
+    assert acoustic_match_for_mode(protector, segment, False) == ("Effacer ça", 0.05)
+    assert calls == [segment]

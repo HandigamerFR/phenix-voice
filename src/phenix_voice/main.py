@@ -120,6 +120,11 @@ def insert_chunk_at_cursor(pending: str, chunk: str, cursor: int) -> tuple[str, 
     return pending[:pos] + chunk + pending[pos:], pos + len(chunk)
 
 
+def acoustic_match_for_mode(protector: Any, segment: np.ndarray, spelling_mode: bool) -> Any:
+    """Désactive le filet de commandes en épellation (sinon « Alpha » devient « Effacer ça »)."""
+    return None if spelling_mode else protector.match_command(segment)
+
+
 class PhenixVoiceController(CorrectionMixin, MicStateMixin):
     """Orchestrateur temps réel :
     Capture Micro -> Silero VAD -> Whisper GPU AMD -> Arbitre de Plausibilité -> Shadow Buffer & HUD.
@@ -432,7 +437,9 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 if not self.is_sleeping:
                     self.hud.set_state(MicState.TRANSCRIBING)
 
-                fp_match = self.protector.match_command(segment)
+                fp_match = acoustic_match_for_mode(
+                    self.protector, segment, self._spelling_mode
+                )
                 # Issue #23-e : le contexte de la phrase en cours (frontière de
                 # phrase, sans nombre de souffles fixe) est injecté DANS l'inférence.
                 prompt_ctx = self.shadow_buffer.recent_context()
