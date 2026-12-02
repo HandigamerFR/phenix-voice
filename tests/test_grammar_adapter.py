@@ -63,3 +63,43 @@ def test_shadow_buffer_recent_context_plafonne_en_caracteres():
     context = buf.recent_context(max_chars=40)
     assert len(context) <= 40
     assert context.startswith("mot")
+
+
+def test_mot_inconnu_recupere_les_suggestions_orthographiques(monkeypatch):
+    msg = SimpleNamespace(
+        start=66,
+        end=74,
+        message="Mot inconnu : plusieur",
+        word="plusieur",
+        suggestions=[],
+    )
+    monkeypatch.setitem(
+        sys.modules, "pygrammalecte", SimpleNamespace(grammalecte_text=lambda _t: [msg])
+    )
+
+    class Speller:
+        def suggest(self, word):
+            return iter([["plusieurs", "pousseur"]])
+
+    monkeypatch.setitem(
+        sys.modules,
+        "grammalecte",
+        SimpleNamespace(
+            GrammarChecker=lambda _lang: SimpleNamespace(getSpellChecker=lambda: Speller())
+        ),
+    )
+    issues = GrammalecteChecker().check("une phrase en plusieur morceaux")
+    assert issues[0].suggestions == ("plusieurs", "pousseur")
+
+
+def test_faux_positif_accord_apres_n_fois_est_filtre(monkeypatch):
+    msg = SimpleNamespace(
+        start=7,
+        end=25,
+        message="Accord de nombre erroné avec « sept » : « impossible » devrait être au pluriel.",
+        suggestions=["impossibles"],
+    )
+    monkeypatch.setitem(
+        sys.modules, "pygrammalecte", SimpleNamespace(grammalecte_text=lambda _t: [msg])
+    )
+    assert GrammalecteChecker().check("J'ai sept fois impossible.") == []
