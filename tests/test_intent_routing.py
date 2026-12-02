@@ -188,3 +188,17 @@ def test_corriger_texte_route_vers_la_cible_uia():
     processed.occurrence = 2
     dispatch_intent(ctrl, processed, make_result(), None, None)
     assert calls == [("machin", 2)]
+
+
+def test_commande_parametree_dispatchee_selon_le_registre():
+    ctrl = make_ctrl()
+    calls: list[str] = []
+    ctrl.correct_target = lambda t, o: calls.append("corriger")
+    ctrl.select_target = lambda t, o: calls.append("sélectionner")
+    ctrl.copy_selection = lambda: calls.append("copier")
+    for name in ("corriger", "sélectionner", "copier"):
+        processed = make_processed(VoiceIntentType.COMMAND)
+        processed.command_name = name
+        processed.target_arg = "mot"
+        dispatch_intent(ctrl, processed, make_result(), None, None)
+    assert calls == ["corriger", "sélectionner", "copier"]

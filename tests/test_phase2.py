@@ -72,7 +72,8 @@ def test_phase2_commands_and_punctuation() -> None:
     assert c2.choice_index == 2
 
     sel = proc.process("Sélectionner reconnaissance")
-    assert sel.intent == VoiceIntentType.SELECT_TARGET
+    assert sel.intent == VoiceIntentType.COMMAND
+    assert sel.command_name == "sélectionner"
     assert sel.target_arg == "reconnaissance"
 
 

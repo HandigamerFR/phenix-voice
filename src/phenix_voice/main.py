@@ -1103,7 +1103,41 @@ def _handle_dictation(
     ctrl.injection_logger.clear_segment_context()
 
 
+# Commandes paramétrées du registre (issue #27) : un verbe, une cible, un handler.
+def _cmd_corriger(ctrl: Any, processed: Any) -> None:
+    ctrl.correct_target(processed.target_arg, getattr(processed, "occurrence", 0))
+
+
+def _cmd_selectionner(ctrl: Any, processed: Any) -> None:
+    ctrl.select_target(processed.target_arg, getattr(processed, "occurrence", 0))
+
+
+def _cmd_copier(ctrl: Any, _processed: Any) -> None:
+    ctrl.copy_selection()
+
+
+_COMMAND_HANDLERS = {
+    "corriger": _cmd_corriger,
+    "sélectionner": _cmd_selectionner,
+    "copier": _cmd_copier,
+}
+
+
+def _handle_command(
+    ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any
+) -> None:
+    """Dispatche une commande paramétrée vers son handler (table, pas d'enum)."""
+    handler = _COMMAND_HANDLERS.get(processed.command_name)
+    if handler is None:
+        ctrl.injection_logger.log_action(
+            "unknown_command", name=processed.command_name
+        )
+        return
+    handler(ctrl, processed)
+
+
 _INTENT_HANDLERS = {
+    VoiceIntentType.COMMAND: _handle_command,
     VoiceIntentType.MUTE_MIC: _handle_mute_mic,
     VoiceIntentType.SHOW_HELP: _handle_show_help,
     VoiceIntentType.ENTER_SPELLING: _handle_enter_spelling,

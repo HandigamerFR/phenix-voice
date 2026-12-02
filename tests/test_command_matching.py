@@ -221,7 +221,8 @@ def test_corriger_texte_avec_occurrence():
     """« Corriger machin occurrence deux » garde la cible et le numéro d'occurrence."""
     proc = HybridPunctuationProcessor()
     r = proc.process("Corriger machin occurrence deux")
-    assert r.intent == VoiceIntentType.OPEN_CORRECTION
+    assert r.intent == VoiceIntentType.COMMAND
+    assert r.command_name == "corriger"
     assert r.target_arg == "machin"
     assert r.occurrence == 2
 

@@ -122,6 +122,7 @@ class HUDSignals(QObject):
     edit_field_clicked = Signal(str, int)
     # Ouverture du Studio d'étalonnage depuis une commande vocale (thread STT)
     studio_requested = Signal()
+    copy_requested = Signal(str)  # transfert vers le thread GUI pour le presse-papier Qt
 
 
 class CorrectionWindow(QWidget):
@@ -851,6 +852,7 @@ class PhenixHUD(QWidget):
         # (thread GUI) ; la commande vocale passe par le signal (thread STT).
         if on_open_studio is not None:
             self.signals.studio_requested.connect(on_open_studio)
+        self.signals.copy_requested.connect(self._apply_copy_slot)
 
         # Fenêtre de correction SÉPARÉE (jusqu'à 9 alternatives + validation)
         self.correction_window = CorrectionWindow(
@@ -1315,6 +1317,10 @@ class PhenixHUD(QWidget):
         )
         # Curseur de référence (fin de proposition) pour le thread STT
         self._correction_cursor_pos = self.correction_window.correction_edit.cursorPosition()
+
+    def _apply_copy_slot(self, text: str) -> None:
+        """Slot GUI : copie dans le presse-papier local (jamais envoyé sur le réseau)."""
+        QApplication.clipboard().setText(text)
 
     def _apply_close_correction_slot(self) -> None:
         """Slot GUI : ferme `CorrectionWindow` et réinitialise le curseur mémorisé."""

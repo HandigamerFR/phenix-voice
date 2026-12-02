@@ -40,6 +40,8 @@ class TargetTextReader(Protocol):
 
     def select(self, span: Span) -> bool: ...
 
+    def selected_text(self) -> str: ...
+
     def replace(self, span: Span, new_text: str) -> bool: ...
 
 
@@ -57,6 +59,10 @@ class NoOpTargetReader:
     def select(self, span: Span) -> bool:
         """Sélection impossible sans UI."""
         return False
+
+    def selected_text(self) -> str:
+        """Aucune sélection sans UI."""
+        return ""
 
     def replace(self, span: Span, new_text: str) -> bool:
         """Remplacement impossible sans UI."""
@@ -149,6 +155,17 @@ class UIAReader:
             return bool(current is not None and current.Select())
         except Exception:
             return False
+
+    def selected_text(self) -> str:
+        """Texte actuellement sélectionné dans le document cible."""
+        control = self._focused()
+        if control is None:
+            return ""
+        try:
+            ranges = control.GetTextPattern().GetSelection()
+            return ranges[0].GetText(-1) if ranges else ""
+        except Exception:
+            return ""
 
     def replace(self, span: Span, new_text: str) -> bool:
         """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""

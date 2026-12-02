@@ -292,6 +292,32 @@ class CorrectionMixin:
         except Exception as e:
             self.injection_logger.log_action("focus_restore_error", error=repr(e))
 
+    def select_target(self, target: str, occurrence: int = 0) -> None:
+        """« Sélectionner X » : sélectionne l'occurrence demandée dans le document cible."""
+        spans = self.target_reader.find(target)
+        if not spans:
+            self.hud.set_transcript(f"[Texte « {target} » introuvable dans la fenêtre cible]", 0.0)
+            self.injection_logger.log_action("select_target_not_found", target=target)
+            return
+        index = max(0, min(occurrence or 1, len(spans)) - 1)
+        ok = self.target_reader.select(spans[index])
+        self.injection_logger.log_action(
+            "select_target", target=target, count=len(spans), selected=index + 1, ok=ok
+        )
+        self.hud.set_transcript(
+            f"[Sélection n°{index + 1}/{len(spans)} : « {spans[index].text} »]", 0.0
+        )
+
+    def copy_selection(self) -> None:
+        """« Copier » : met le texte sélectionné dans le presse-papier via le thread GUI."""
+        text = self.target_reader.selected_text()
+        if not text:
+            self.hud.set_transcript("[Aucune sélection à copier]", 0.0)
+            return
+        self.hud.signals.copy_requested.emit(text)
+        self.injection_logger.log_action("clipboard_copy_requested", length=len(text))
+        self.hud.set_transcript("[Texte sélectionné copié]", 0.0)
+
     def correct_target(self, target: str, occurrence: int = 0) -> None:
         """« Corriger X » : trouve X dans le document cible et ouvre la correction sur cette plage."""
         spans = self.target_reader.find(target)

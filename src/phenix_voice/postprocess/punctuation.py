@@ -49,6 +49,7 @@ class VoiceIntentType(str, Enum):
     ENTER_SPELLING = "enter_spell"  # « Mode épellation » (alphabet radio international)
     EXIT_SPELLING = "exit_spell"  # « Fin épellation » / « Mode dictée »
     REVISE_COMMAND = "revise_cmd"  # « C'était une commande » (annule le texte écrit à tort)
+    COMMAND = "command"  # commande paramétrée du registre (issue #27)
 
 
 @dataclass
@@ -62,6 +63,7 @@ class ProcessedUtterance:
     choice_index: int = 0
     target_arg: str = ""
     occurrence: int = 0  # « occurrence N » d'une commande paramétrée (0 = première)
+    command_name: str = ""  # nom de la commande dans le registre (issue #27)
     # Formes orales de symboles ambiguës (« euro » → « € ») : popup de choix façon Dragon
     symbol_form: str = ""  # forme dictée (titre de la popup)
     symbol_char: str = ""  # symbole inséré (libellé « choix un »)
@@ -1066,7 +1068,23 @@ class HybridPunctuationProcessor:
                 choice_index=choice,
             )
 
-        # Commandes paramétrées : « Sélectionner [mot] » / « Corriger [mot] »
+        # Commandes paramétrées du registre (issue #27) : un verbe + une cible.
+        # Import local pour éviter un cycle commands.py <-> punctuation.py.
+        from phenix_voice.postprocess.commands import match_command
+
+        registered = match_command(mapped)
+        if registered is not None:
+            cmd_name, cmd_target, cmd_occurrence = registered
+            return ProcessedUtterance(
+                intent=VoiceIntentType.COMMAND,
+                raw_text=raw_text,
+                mapped_text=mapped,
+                command_name=cmd_name,
+                target_arg=cmd_target,
+                occurrence=cmd_occurrence,
+            )
+
+        # Commandes paramétrées historiques : « Sélectionner [mot] » / « Corriger [mot] »
         m_sel = re.match(r"^(?:sélectionner|sélectionne|selectionner)\s+(.+)$", norm, re.IGNORECASE)
         if m_sel:
             return ProcessedUtterance(
