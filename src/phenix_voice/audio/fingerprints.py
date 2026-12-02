@@ -112,15 +112,18 @@ class AcousticCommandProtector:
         self,
         manifest_path: str | Path = "user_data/calibration/manifest.json",
         distance_threshold: float = 0.11,
+        command_distance_threshold: float = 0.135,
     ) -> None:
         """Prépare le protecteur et charge les empreintes déjà enregistrées.
 
         :param manifest_path: manifeste du studio d'étalonnage (échantillons + textes attendus).
-        :param distance_threshold: distance DTW maximale acceptée (défaut 0,11) —
-            plus la valeur est basse, plus la comparaison est stricte.
+        :param distance_threshold: distance DTW maximale pour les lettres OTAN (défaut 0,11).
+        :param command_distance_threshold: distance pour les commandes vitales (0,135) — un peu
+            plus large : la voix fatiguée déforme « Couper Phénix » en « Coupé Phénix ».
         """
         self.manifest_path = Path(manifest_path)
         self.distance_threshold = distance_threshold
+        self.command_distance_threshold = command_distance_threshold
         self.templates: dict[str, tuple[str, np.ndarray]] = {}
         self.nato_templates: dict[str, tuple[str, np.ndarray]] = {}
         self.reload_templates()
@@ -172,19 +175,19 @@ class AcousticCommandProtector:
             target[item_id] = (item["expected_text"], emb)
 
     def match_command(self, audio_pcm: np.ndarray, sr: int = 16000) -> tuple[str, float] | None:
-        """Si `audio_pcm` (court, <= 2,5s) correspond fortement à une commande vitale enregistrée,
+        """Si `audio_pcm` (<= 2,5 s) correspond à une commande vitale enregistrée,
         retourne `(expected_text, distance_dtw)`, sinon `None`.
         """
         if not self.templates:
             return None
         dur_s = len(audio_pcm) / sr
-        # Bornes de durée : une commande vitale dite normalement tient dans
-        # [0,25 s ; 1,85 s] — au-delà, on laisse le STT décider.
-        if dur_s < 0.25 or dur_s > 1.85:
+        # Une commande dite avec une voix fatiguée peut durer jusqu'à 2,5 s ;
+        # au-delà, on laisse le STT décider (bornes OTAN identiques).
+        if dur_s < 0.25 or dur_s > 2.5:
             return None
 
         emb = _extract_compact_mel_embedding(audio_pcm)
-        return _best_template_match(self.templates, emb, self.distance_threshold)
+        return _best_template_match(self.templates, emb, self.command_distance_threshold)
 
     def match_nato_letter(self, audio_pcm: np.ndarray, sr: int = 16000) -> tuple[str, float] | None:
         """Filet acoustique du mode épellation : compare le segment aux 26 mots OTAN
