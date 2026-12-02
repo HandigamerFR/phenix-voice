@@ -45,6 +45,22 @@ def test_contextual_prompt_tronque_et_normalise():
     assert "  " not in prompt
 
 
+def test_contextual_prompt_inclut_le_texte_cible_lu_par_uia():
+    prompt = build_contextual_prompt("base", "phrase récente", target_text="une")
+    assert prompt is not None
+    assert "Contexte récent : phrase récente" in prompt
+    assert "Texte cible : une" in prompt
+    assert prompt.startswith("base\n")
+
+
+def test_contextual_prompt_budget_cible_tronque():
+    prompt = build_contextual_prompt(
+        None, "", max_chars=20, target_text=" ".join(f"mot{i}" for i in range(20))
+    )
+    assert prompt is not None
+    assert len(prompt) <= len("Texte cible : ") + 20
+
+
 # --- strip_auto_punctuation -------------------------------------------------
 
 

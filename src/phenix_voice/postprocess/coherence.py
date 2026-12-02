@@ -36,25 +36,42 @@ _SENTENCE_END_CHARS = frozenset(".!?…")
 NO_SPACE_BEFORE = frozenset(".,;:!?)]}»…«'\"")
 
 
-def build_contextual_prompt(base: str | None, recent_text: str, max_chars: int = 400) -> str | None:
-    """Compose l'`initial_prompt` Whisper avec le texte des derniers souffles.
+def _clip_tail(text: str, limit: int) -> str:
+    """Garde les `limit` derniers caractères, sans couper un mot au début."""
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    clipped = text[-limit:]
+    first_space = clipped.find(" ")
+    return clipped[first_space + 1 :] if first_space != -1 else clipped
 
-    `base` (prompt lexical statique fourni en CLI) est conservé en tête ; le
-    contexte récent est ajouté en fin, normalisé et tronqué pour rester dans le
-    budget du décodeur. Retourne `None` si ni l'un ni l'autre n'est fourni.
+
+def build_contextual_prompt(
+    base: str | None,
+    recent_text: str,
+    max_chars: int = 400,
+    target_text: str | None = None,
+) -> str | None:
+    """Compose l'`initial_prompt` Whisper avec le contexte récent ET le texte cible lu par UIA.
+
+    `base` (prompt lexical statique fourni en CLI) est conservé en tête. Les deux
+    contextes sont normalisés et tronqués dans le même budget pour ne pas alourdir
+    le décodeur. Le texte cible est ce qui donne à Whisper le vrai contexte de
+    phrase (ex. « une » lu dans le document → « pensée » écrit correctement).
     """
-    recent = " ".join((recent_text or "").split())
-    if len(recent) > max_chars:
-        recent = recent[-max_chars:]
-        first_space = recent.find(" ")
-        if first_space != -1:
-            recent = recent[first_space + 1 :]
-    hint = f"Contexte récent : {recent}" if recent else ""
-    if not hint:
+    recent = _clip_tail(" ".join((recent_text or "").split()), max_chars)
+    target = _clip_tail(" ".join((target_text or "").split()), max(0, max_chars - len(recent) - 1))
+    parts: list[str] = []
+    if recent:
+        parts.append(f"Contexte récent : {recent}")
+    if target:
+        parts.append(f"Texte cible : {target}")
+    if not parts:
         return base or None
     if not base or not base.strip():
-        return hint
-    return f"{base.strip()}\n{hint}"
+        return "\n".join(parts)
+    return f"{base.strip()}\n" + "\n".join(parts)
 
 
 # Comparaison « règles de texte » : ponctuation et espaces ignorés, casse

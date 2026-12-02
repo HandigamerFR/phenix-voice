@@ -443,12 +443,18 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 fp_match = acoustic_match_for_mode(
                     self.protector, segment, self._spelling_mode
                 )
-                # Issue #23-e : le contexte de la phrase en cours (frontière de
-                # phrase, sans nombre de souffles fixe) est injecté DANS l'inférence.
+                # Issue #25 : le texte du document cible (lu via UIA, sans OCR)
+                # est ajouté AVANT la transcription — comme Dragon, on profite
+                # du mot précédent pour écrire le suivant directement juste.
+                target = self.target_reader.read()
                 prompt_ctx = self.shadow_buffer.recent_context()
                 result = self.engine.transcribe(
                     segment,
-                    initial_prompt=build_contextual_prompt(self.initial_prompt, prompt_ctx),
+                    initial_prompt=build_contextual_prompt(
+                        self.initial_prompt,
+                        prompt_ctx,
+                        target_text=target.text if target else None,
+                    ),
                 )
 
                 recent_ctx = (
