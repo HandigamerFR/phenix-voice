@@ -20,6 +20,7 @@ from phenix_voice.postprocess.grammar import (
 
 def test_noop_checker_retourne_toujours_vide():
     assert NoOpGrammarChecker().check("les conversation sont terminée") == []
+    assert NoOpGrammarChecker().is_valid("nimportequoi") is True
 
 
 def test_desactivation_par_variable_denvironnement(monkeypatch):

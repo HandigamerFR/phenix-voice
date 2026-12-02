@@ -57,6 +57,10 @@ class NoOpGrammarChecker:
         """Retourne toujours une liste vide."""
         return []
 
+    def is_valid(self, word: str) -> bool:
+        """Sans dictionnaire, aucun mot n'est rejeté."""
+        return True
+
 
 class GrammalecteChecker:
     """Vérification locale via `pygrammalecte` (chargé paresseusement)."""
@@ -75,6 +79,17 @@ class GrammalecteChecker:
             return tuple(s for s in first[:3] if isinstance(s, str) and s)
         except Exception:
             return ()
+
+    def is_valid(self, word: str) -> bool:
+        """Vrai si le mot est connu du dictionnaire français local."""
+        try:
+            if self._speller is None:
+                import grammalecte
+
+                self._speller = grammalecte.GrammarChecker("fr").getSpellChecker()
+            return bool(self._speller.isValidToken(word))
+        except Exception:
+            return True  # pas de filtrage si le dictionnaire est indisponible
 
     def check(self, text: str) -> list[GrammarIssue]:
         """Retourne les erreurs grammaticales/orthographiques de `text` (ou [] si absent)."""

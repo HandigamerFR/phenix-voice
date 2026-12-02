@@ -36,6 +36,10 @@ from phenix_voice.postprocess.coherence import (
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
+from phenix_voice.postprocess.lexical_filter import (
+    filter_alternatives,
+    load_personal_vocabulary,
+)
 from phenix_voice.postprocess.suggestion_origins import (
     classify_alternatives,
     sort_by_origin,
@@ -499,6 +503,14 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         arbitrated.ranked_alternatives,
                         previous_text=recent_ctx,
                         chosen_text=(processed.text_to_inject or arbitrated.best_text),
+                    )
+                    # Issue #26 : on écarte les hypothèses contenant des mots
+                    # inconnus du dictionnaire, sauf s'ils appartiennent au
+                    # vocabulaire personnel. Le texte principal n'est pas touché.
+                    cleaned_alts = filter_alternatives(
+                        cleaned_alts,
+                        self.grammar_checker.is_valid,
+                        load_personal_vocabulary(),
                     )
                     # Issue #23-b : les combinaisons de deux substitutions (bruit
                     # probable) passent APRÈS les hypothèses à une position.

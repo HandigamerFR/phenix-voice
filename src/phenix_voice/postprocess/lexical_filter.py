@@ -1,0 +1,65 @@
+"""Filtrage lexical des suggestions de correction (issue #26).
+
+On ne touche **jamais** au texte dicté par défaut : seul le contenu de la
+fenêtre « Corriger ça » est filtré. Les mots du vocabulaire personnel (jargon,
+noms, acronymes) sont explicitement exemptés — le dictionnaire ne doit pas
+décider à la place de l'utilisateur.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Callable
+
+from phenix_voice.postprocess.punctuation import SpokenFormStore
+
+_WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
+
+# Acronymes techniques du projet, déjà préservés de la normalisation de casse.
+_TECHNICAL_WORDS = frozenset(
+    {
+        "amd", "nvidia", "otan", "gpu", "cpu", "vram", "directml", "onnx",
+        "windows", "lora", "mfa", "uia", "ui", "phénix", "phenix", "ia", "rtx",
+    }
+)
+
+
+def load_personal_vocabulary() -> set[str]:
+    """Mots écrits par l'utilisateur et acceptés malgré le dictionnaire."""
+    words = {w.casefold() for w in _TECHNICAL_WORDS}
+    try:
+        words.update(w.casefold() for w in SpokenFormStore().forms.values())
+    except Exception:
+        pass
+    path = Path("user_data/learned_rules.json")
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for bucket in ("word_rules", "utterance_rules"):
+                for key, value in (data.get(bucket) or {}).items():
+                    words.update({str(key).casefold(), str(value).casefold()})
+    except Exception:
+        pass
+    return words
+
+
+def filter_alternatives(
+    alternatives: list[str],
+    is_valid: Callable[[str], bool],
+    personal_words: set[str] | None = None,
+) -> list[str]:
+    """Garde seulement les suggestions dont tous les mots sont français ou personnels."""
+    personal = {w.casefold() for w in (personal_words or set())}
+    kept: list[str] = []
+    for alt in alternatives or []:
+        words = [m.group(0) for m in _WORD_RE.finditer(alt or "")]
+        if not words:
+            continue
+        if all(
+            w.casefold() in personal or is_valid(w)
+            for w in words
+        ):
+            kept.append(alt)
+    return kept
