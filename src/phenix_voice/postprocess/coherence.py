@@ -108,6 +108,34 @@ def _starts_new_sentence(previous_text: str | None) -> bool:
     return tail[-1] in _SENTENCE_END_CHARS
 
 
+# Mots que le STT peut légitimement écrire en majuscules : on ne les normalise pas.
+_KNOWN_ACRONYMS = frozenset(
+    {
+        "amd", "nvidia", "otan", "gpu", "cpu", "vram", "directml", "onnx",
+        "windows", "lora", "mfa", "uia", "ui", "phénix", "phenix", "ia", "rtx",
+    }
+)
+_WORD_TOKENS = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
+
+
+def _normalize_shouted_words(text: str) -> str:
+    """Ramène les mots criés par le STT (« FISQUE QUAND ») en minuscules.
+
+    Les acronymes connus (AMD, NVIDIA, OTAN…) et les noms propres déjà en casse
+    normale sont préservés : c'est la casse voulue, pas un artefact du décodage.
+    """
+    def repl(match: re.Match[str]) -> str:
+        word = match.group(0)
+        # Seuls les mots ENTIÈREMENT majuscules sont des cris du STT.
+        if not word.isupper():
+            return word
+        if len(word) >= 2 and word.casefold() in _KNOWN_ACRONYMS:
+            return word
+        return word.lower()
+
+    return _WORD_TOKENS.sub(repl, text)
+
+
 def adapt_chunk_to_context(text: str, previous_text: str | None) -> str:
     """Harmonise un souffle dicté avec le texte déjà injecté.
 
@@ -119,6 +147,9 @@ def adapt_chunk_to_context(text: str, previous_text: str | None) -> str:
     """
     if not text:
         return text
+    # Un souffle entièrement en majuscules est un artefact du STT, pas une
+    # demande de casse : on normalise AVANT de replacer la majuscule initiale.
+    text = _normalize_shouted_words(text)
     prev = previous_text or ""
     tail = _prev_tail(prev)
 

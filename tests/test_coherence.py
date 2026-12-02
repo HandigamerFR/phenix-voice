@@ -224,3 +224,14 @@ def test_format_alternatives_adapt_to_context_mid_sentence() -> None:
     )
     # Milieu de phrase → minuscule en tête, espace de liaison ajouté puis strip
     assert alts[0] == "nouvelle idée"
+
+
+def test_souffle_crie_par_le_stt_est_remis_en_minuscules():
+    """« FISQUE QUAND » (09:53) est un artefact du modèle, pas une demande de casse."""
+    assert adapt_chunk_to_context("FISQUE QUAND", "") == "Fisque quand"
+    assert adapt_chunk_to_context("PLUSQUE QUAND", "phrase précédente") == " plusque quand"
+
+
+def test_acronymes_connus_ne_sont_pas_minusculises():
+    assert adapt_chunk_to_context("NVIDIA et AMD", "") == "NVIDIA et AMD"
+    assert adapt_chunk_to_context("OTAN", "") == "OTAN"
