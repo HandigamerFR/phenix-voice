@@ -28,6 +28,7 @@ from phenix_voice.audio.fingerprints import AcousticCommandProtector
 from phenix_voice.audio.vad import BreathSegmenter
 from phenix_voice.os_control.hotkeys import GlobalInputMonitor
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer
+from phenix_voice.os_control.target_reader import build_target_reader
 from phenix_voice.postprocess.coherence import build_contextual_prompt
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
@@ -168,6 +169,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
 
         self.shadow_buffer = ShadowBuffer(action_logger=self.injection_logger.log_action)
         self.arbitrator = PlausibilityArbitrator(enable_strict_dictionary=strict_dictionary)
+        # Lecture du texte cible (issue #25) : prototype, journalisé sans contenu.
+        self.target_reader = build_target_reader()
         # Contrôle grammatical inter-souffles : optionnel, jamais automatique (issue #23).
         self.grammar_checker = build_grammar_checker()
         self.processor = HybridPunctuationProcessor(enable_strict_dictionary=strict_dictionary)

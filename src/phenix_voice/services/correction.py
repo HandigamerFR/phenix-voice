@@ -41,6 +41,18 @@ class CorrectionMixin:
         self._learn_on_correction = True
         self._pending_correction_text = last.injected_text.strip()
         self.hud.hide_symbol_choice()
+        # Issue #25 : lecture seule du document cible (jamais le contenu dans les logs).
+        try:
+            target = self.target_reader.read()
+            if target is not None:
+                self.injection_logger.log_action(
+                    "target_text_read",
+                    window=target.window,
+                    length=len(target.text),
+                    caret=target.caret,
+                )
+        except Exception as e:
+            self.injection_logger.log_action("target_text_read_failed", error=repr(e))
         # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le
         # chemin chaud de la dictée) et ne propose que des pistes à valider.
         grammar_hint = ""
