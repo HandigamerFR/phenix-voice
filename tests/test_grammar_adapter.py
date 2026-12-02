@@ -152,9 +152,12 @@ def test_current_sentence_retourne_les_segments_de_la_phrase():
     assert len(segments) == 2
 
 
-def test_application_de_la_correction_grammaticale_est_journalisee():
+def test_application_de_la_correction_grammaticale_est_journalisee(monkeypatch):
     logs: list[tuple] = []
     transcript: list[tuple] = []
+    monkeypatch.setattr(
+        "phenix_voice.services.correction.QTimer.singleShot", lambda _ms, _cb: None
+    )
     ctrl = SimpleNamespace(
         shadow_buffer=SimpleNamespace(
             replace_last_n=lambda text, count, discard_audio=False: (
@@ -165,9 +168,33 @@ def test_application_de_la_correction_grammaticale_est_journalisee():
         hud=SimpleNamespace(set_transcript=lambda *a: transcript.append(a)),
         injection_logger=SimpleNamespace(log_action=lambda action, **kw: logs.append((action, kw))),
         _pending_correction_text="ancien texte",
+        open_correction_for_last=lambda: None,
+        _refresh_correction_after_apply=lambda: None,
     )
     PhenixVoiceController.apply_grammar_replacement(ctrl, "phrase corrigée", 2)
     assert logs[0][0] == "grammar_replacement_applied"
     assert logs[0][1]["count"] == 2
     assert ctrl._pending_correction_text == ""
     assert transcript
+
+
+def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
+    """Choix utilisateur 02/12 : on applique la saisie, puis on recalcule les suggestions."""
+    scheduled: list[tuple] = []
+    monkeypatch.setattr(
+        "phenix_voice.services.correction.QTimer.singleShot",
+        lambda ms, cb: scheduled.append((ms, cb)),
+    )
+    performed: list[tuple] = []
+    ctrl = SimpleNamespace(
+        _learn_on_correction=True,
+        _pending_correction_text="",
+        _perform_replacement=lambda text, learn: performed.append((text, learn)),
+        open_correction_for_last=lambda: None,
+    )
+    ctrl._refresh_correction_after_apply = lambda: PhenixVoiceController._refresh_correction_after_apply(ctrl)
+    PhenixVoiceController.apply_manual_correction(ctrl, "  correction écrite  ")
+    assert performed == [("correction écrite", True)]
+    assert ctrl._pending_correction_text == "correction écrite"
+    assert scheduled and scheduled[0][0] == 0
+    assert callable(scheduled[0][1])

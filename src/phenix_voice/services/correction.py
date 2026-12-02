@@ -96,6 +96,16 @@ class CorrectionMixin:
         )
         if seg is not None:
             self._pending_correction_text = ""
+        # La phrase a changé : on recalcule les suggestions grammaticales sur
+        # le texte CORRIGÉ (décision utilisateur 02/12 : appliquer puis recalculer).
+        self._refresh_correction_after_apply()
+
+    def _refresh_correction_after_apply(self) -> None:
+        """Réouvre la fenêtre de correction après une application pour recalculer la grammaire."""
+        try:
+            QTimer.singleShot(0, self.open_correction_for_last)
+        except Exception:
+            self.open_correction_for_last()
 
     def add_spoken_form_from_correction(self, written_text: str) -> None:
         """Ajoute une forme orale personnelle depuis le volet de correction :
@@ -198,6 +208,7 @@ class CorrectionMixin:
         if cleaned:
             self._pending_correction_text = cleaned
             self._perform_replacement(cleaned, learn=self._learn_on_correction)
+            self._refresh_correction_after_apply()
 
     def apply_pending_correction(self) -> None:
         """Valide explicitement la correction en attente (proposition dictée ou texte courant du volet)."""
@@ -210,6 +221,7 @@ class CorrectionMixin:
             text = last.injected_text.strip() if last else ""
         if text:
             self._perform_replacement(text, learn=self._learn_on_correction)
+            self._refresh_correction_after_apply()
 
     def enter_spelling_mode(self) -> None:
         """Ouvre la fenêtre d'épellation séparée (depuis la correction ou à tout moment).
