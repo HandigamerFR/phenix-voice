@@ -78,25 +78,22 @@ class ShadowBuffer:
         return "".join(seg.injected_text for seg in list(self._segments)[-count:])
 
     def recent_context(self, max_chars: int = 400) -> str:
-        """Texte de la phrase en cours, remonté depuis le dernier souffle.
+        """Texte de la phrase en cours (voir `current_sentence`)."""
+        return self.current_sentence(max_chars)[0]
 
-        On s'arrête à la première fin de phrase rencontrée (`. ! ? …` ou saut
-        de ligne) — quelle que soit la distance en nombre de souffles — ou au
-        plafond `max_chars`. Aucun nombre de souffles n'est figé : une phrase
-        courte donne peu de segments, une longue en donne autant que nécessaire.
-        """
+    def current_sentence(self, max_chars: int = 400) -> tuple[str, list[ShadowSegment]]:
+        """Phrase en cours et segments qui la composent (issue #23 : retour sur souffles précédents)."""
         parts: list[str] = []
+        used: list[ShadowSegment] = []
         total = 0
         for idx, seg in enumerate(reversed(self._segments)):
             text = seg.injected_text
             if not text:
                 continue
-            # Un segment se terminant par une ponctuation forte clôt la phrase
-            # en cours : on l'inclut s'il est le dernier, sinon on s'arrête
-            # AVANT lui (il appartient à la phrase précédente).
             if idx > 0 and text.rstrip().endswith((".", "!", "?", "…", "\n")):
                 break
             parts.append(text)
+            used.append(seg)
             total += len(text)
             if total >= max_chars:
                 break
@@ -106,7 +103,46 @@ class ShadowBuffer:
             first_space = context.find(" ")
             if first_space != -1:
                 context = context[first_space + 1 :]
-        return context
+        return context, list(reversed(used))
+
+    def replace_last_n(
+        self, new_text: str, count: int, discard_audio: bool = False
+    ) -> tuple[list[ShadowSegment], ShadowSegment | None]:
+        """Remplace les `count` derniers souffles par `new_text` (retour sur validation)."""
+        if not new_text:
+            return [], None
+        old: list[ShadowSegment] = []
+        total_bs = 0
+        for _ in range(max(0, count)):
+            if not self._segments:
+                break
+            seg = self._segments.pop()
+            old.append(seg)
+            total_bs += seg.backspace_count
+        if total_bs > 0:
+            self._send_backspaces(total_bs)
+        # Injecte la version corrigée dans la fenêtre cible, comme une dictée normale.
+        new_bs, send_stats = self._send_text(new_text)
+        audios = [s.audio_pcm for s in old if s.audio_pcm is not None]
+        merged_audio = np.concatenate(audios) if audios else None
+        if discard_audio:
+            merged_audio = None
+        self._log_action(
+            "replace_last_n",
+            removed=len(old),
+            backspaces=total_bs,
+            text=new_text,
+            **send_stats,
+        )
+        new_seg = ShadowSegment(
+            injected_text=new_text,
+            raw_text=new_text,
+            backspace_count=new_bs,
+            audio_pcm=merged_audio,
+        )
+        self._segments.append(new_seg)
+        self._active_selection_len = 0
+        return old, new_seg
 
     def clear_context(self) -> None:
         """Appelé lorsque l'utilisateur clique ailleurs à la souris."""

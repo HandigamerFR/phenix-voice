@@ -6,6 +6,9 @@ from __future__ import annotations
 import sys
 from types import SimpleNamespace
 
+import numpy as np
+
+from phenix_voice.main import PhenixVoiceController
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer, ShadowSegment
 from phenix_voice.postprocess.grammar import (
     GrammalecteChecker,
@@ -103,3 +106,68 @@ def test_faux_positif_accord_apres_n_fois_est_filtre(monkeypatch):
         sys.modules, "pygrammalecte", SimpleNamespace(grammalecte_text=lambda _t: [msg])
     )
     assert GrammalecteChecker().check("J'ai sept fois impossible.") == []
+
+
+class FakeBuffer(ShadowBuffer):
+    """Buffer sans Win32 : on capture les effacements/injections."""
+
+    def __init__(self):
+        super().__init__()
+        self.sent: list[tuple] = []
+
+    def _send_backspaces(self, count):
+        self.sent.append(("bs", count))
+        return {"events_requested": count}
+
+    def _send_text(self, text):
+        self.sent.append(("text", text))
+        return len(text), {"send_ok": True}
+
+
+def test_replace_last_n_efface_les_souffles_et_reinjecte():
+    buf = FakeBuffer()
+    for i, size in enumerate((5, 7, 3)):
+        buf._segments.append(
+            ShadowSegment(f"mot{i} ", f"mot{i} ", size, audio_pcm=np.ones(16, dtype=np.float32))
+        )
+    old, new = buf.replace_last_n("mot0 phrase corrigée", 2)
+    assert len(old) == 2
+    assert ("bs", 10) in buf.sent
+    assert ("text", "mot0 phrase corrigée") in buf.sent
+    assert new is not None and len(new.audio_pcm) == 32
+    assert buf.last_segment is new
+
+
+def test_current_sentence_retourne_les_segments_de_la_phrase():
+    buf = ShadowBuffer()
+    buf._segments.extend(
+        [
+            ShadowSegment("Phrase précédente.", "Phrase précédente.", 2),
+            ShadowSegment("Les conversation", "Les conversation", 2, audio_pcm=np.ones(4)),
+            ShadowSegment(" sont terminée.", " sont terminée.", 2, audio_pcm=np.ones(4)),
+        ]
+    )
+    text, segments = buf.current_sentence()
+    assert text == "Les conversation sont terminée."
+    assert len(segments) == 2
+
+
+def test_application_de_la_correction_grammaticale_est_journalisee():
+    logs: list[tuple] = []
+    transcript: list[tuple] = []
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(
+            replace_last_n=lambda text, count, discard_audio=False: (
+                [SimpleNamespace()] * count,
+                SimpleNamespace(),
+            )
+        ),
+        hud=SimpleNamespace(set_transcript=lambda *a: transcript.append(a)),
+        injection_logger=SimpleNamespace(log_action=lambda action, **kw: logs.append((action, kw))),
+        _pending_correction_text="ancien texte",
+    )
+    PhenixVoiceController.apply_grammar_replacement(ctrl, "phrase corrigée", 2)
+    assert logs[0][0] == "grammar_replacement_applied"
+    assert logs[0][1]["count"] == 2
+    assert ctrl._pending_correction_text == ""
+    assert transcript

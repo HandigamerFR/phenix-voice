@@ -199,6 +199,8 @@ class PhenixVoiceController:
             on_open_studio=self.open_calibration_studio,
             # « Écouter le segment » : rejoue l'audio du souffle en cours de correction
             on_replay_segment=self.replay_last_segment,
+            # Correctifs grammaticaux : remplacer les souffles de la phrase sur validation
+            on_apply_grammar=self.apply_grammar_replacement,
         )
 
         self.segmenter = BreathSegmenter(on_speech_state_change=self._on_speech_state_change)
@@ -424,13 +426,19 @@ class PhenixVoiceController:
         # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le
         # chemin chaud de la dictée) et ne propose que des pistes à valider.
         grammar_hint = ""
+        grammar_fixes: list[tuple[str, str, int]] = []
         try:
-            issues = self.grammar_checker.check(self.shadow_buffer.recent_context())
-            hints = [
-                f"« {issue.message} » → « {issue.suggestions[0]} »"
-                for issue in issues[:2]
-                if issue.suggestions
-            ]
+            context, sentence_segments = self.shadow_buffer.current_sentence()
+            issues = self.grammar_checker.check(context)
+            hints = []
+            for issue in issues[:3]:
+                if not issue.suggestions:
+                    continue
+                bad = context[issue.start : issue.end]
+                good = issue.suggestions[0]
+                hints.append(f"« {bad} » → « {good} »")
+                corrected = context[: issue.start] + good + context[issue.end :]
+                grammar_fixes.append((f"🔧 {bad} → {good}", corrected, len(sentence_segments)))
             grammar_hint = " · ".join(hints)
             self.injection_logger.log_action("grammar_check", issues=len(issues), hint=grammar_hint)
         except Exception as e:
@@ -441,7 +449,23 @@ class PhenixVoiceController:
             learn_enabled=self._learn_on_correction,
             origins=last.alternative_origins[:9],
             grammar_hint=grammar_hint,
+            grammar_fixes=grammar_fixes,
         )
+
+    def apply_grammar_replacement(self, new_text: str, count: int) -> None:
+        """Applique une suggestion grammaticale : remplace les `count` souffles de la phrase."""
+        old, seg = self.shadow_buffer.replace_last_n(new_text, count, discard_audio=False)
+        self.injection_logger.log_action(
+            "grammar_replacement_applied",
+            removed=len(old),
+            count=count,
+            text=new_text,
+        )
+        self.hud.set_transcript(
+            new_text, 0.0, f"[Correction grammaticale — {len(old)} souffle(s) remplacé(s)]"
+        )
+        if seg is not None:
+            self._pending_correction_text = ""
 
     def add_spoken_form_from_correction(self, written_text: str) -> None:
         """Ajoute une forme orale personnelle depuis le volet de correction :

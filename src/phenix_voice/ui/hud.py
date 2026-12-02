@@ -102,8 +102,8 @@ class HUDSignals(QObject):
     state_changed = Signal(str)
     transcript_ready = Signal(str, float, str)
     correction_opened = Signal(
-        str, list, bool, list, str
-    )  # (texte, alternatives, learn_mode, origines, indice grammaire)
+        str, list, bool, list, str, list
+    )  # (texte, alternatives, learn, origines, indice grammaire, correctifs)
     correction_closed = Signal()
     # texte dicté proposé pendant correction (sans application auto) ;
     # int = position du curseur après réécriture, -1 = conserver la position actuelle
@@ -146,6 +146,7 @@ class CorrectionWindow(QWidget):
         on_close: Callable[[], None] | None,
         on_enter_spelling: Callable[[], None] | None = None,
         on_replay_segment: Callable[[], None] | None = None,
+        on_apply_grammar: Callable[[str, int], None] | None = None,
     ) -> None:
         """Initialise la fenêtre de correction flottante (`WA_ShowWithoutActivating`, toujours au premier plan)."""
         super().__init__(None)
@@ -157,6 +158,7 @@ class CorrectionWindow(QWidget):
         self.on_close = on_close
         self.on_enter_spelling = on_enter_spelling
         self.on_replay_segment = on_replay_segment
+        self.on_apply_grammar = on_apply_grammar
         self._programmatic_edit = False
         self._positioned_once = False
 
@@ -333,6 +335,13 @@ class CorrectionWindow(QWidget):
         self.hint_label.setWordWrap(True)
         outer.addWidget(self.hint_label)
 
+        # Correctifs grammaticaux : un bouton par suggestion, appliqué seulement
+        # sur clic (remplace les souffles de la phrase, jamais automatiquement).
+        self.grammar_row = QHBoxLayout()
+        self.grammar_row.setSpacing(8)
+        self.grammar_buttons: list[QPushButton] = []
+        outer.addLayout(self.grammar_row)
+
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
     def open_panel(
@@ -342,6 +351,7 @@ class CorrectionWindow(QWidget):
         learn_enabled: bool,
         origins: list[str] | None = None,
         grammar_hint: str = "",
+        grammar_fixes: list[tuple[str, str, int]] | None = None,
     ) -> None:
         """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
@@ -378,6 +388,22 @@ class CorrectionWindow(QWidget):
                 else ""
             )
         )
+        # Boutons de correction grammaticale : chaque clic remplace les souffles
+        # de la phrase par la version corrigée, après validation explicite.
+        for btn in self.grammar_buttons:
+            btn.deleteLater()
+        self.grammar_buttons = []
+        for label, corrected, count in grammar_fixes or []:
+            btn = QPushButton(label)
+            btn.setObjectName("helpBtn")
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.setToolTip(f"Remplacer {count} souffle(s) par : {corrected}")
+            if self.on_apply_grammar is not None:
+                btn.clicked.connect(
+                    lambda _checked=False, text=corrected, n=count: self.on_apply_grammar(text, n)
+                )
+            self.grammar_row.addWidget(btn)
+            self.grammar_buttons.append(btn)
         self._programmatic_edit = True
         try:
             self.correction_edit.setText(clean_target)
@@ -786,6 +812,7 @@ class PhenixHUD(QWidget):
         on_edit_field_clicked: Callable[[str, int], None] | None = None,
         on_open_studio: Callable[[], None] | None = None,
         on_replay_segment: Callable[[], None] | None = None,
+        on_apply_grammar: Callable[[str, int], None] | None = None,
     ) -> None:
         """Initialise la barre HUD sans focus, connecte les signaux inter-threads et crée les fenêtres filles."""
         super().__init__(None)
@@ -835,6 +862,7 @@ class PhenixHUD(QWidget):
             on_close=on_close_correction,
             on_enter_spelling=on_enter_spelling,
             on_replay_segment=on_replay_segment,
+            on_apply_grammar=on_apply_grammar,
         )
 
         # Fenêtre d'ÉPELLATION SÉPARÉE (lettres / chiffres / symboles / espace)
@@ -1142,10 +1170,16 @@ class PhenixHUD(QWidget):
         learn_enabled: bool = True,
         origins: list[str] | None = None,
         grammar_hint: str = "",
+        grammar_fixes: list[tuple[str, str, int]] | None = None,
     ) -> None:
         """Demande l'ouverture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_opened.emit(
-            target_text, alternatives, learn_enabled, list(origins or []), grammar_hint
+            target_text,
+            alternatives,
+            learn_enabled,
+            list(origins or []),
+            grammar_hint,
+            list(grammar_fixes or []),
         )
 
     def hide_correction_panel(self) -> None:
@@ -1270,13 +1304,14 @@ class PhenixHUD(QWidget):
         learn_enabled: bool,
         origins: list[str],
         grammar_hint: str,
+        grammar_fixes: list[tuple[str, str, int]],
     ) -> None:
-        """Slot GUI : ouvre `CorrectionWindow` avec origines et indice grammatical."""
+        """Slot GUI : ouvre `CorrectionWindow` avec origines et correctifs grammaticaux."""
         # La popup de choix de symbole ne doit pas chevaucher la fenêtre de correction
         if self.symbol_frame.isVisible():
             self.symbol_frame.setVisible(False)
         self.correction_window.open_panel(
-            target_text, alternatives, learn_enabled, origins, grammar_hint
+            target_text, alternatives, learn_enabled, origins, grammar_hint, grammar_fixes
         )
         # Curseur de référence (fin de proposition) pour le thread STT
         self._correction_cursor_pos = self.correction_window.correction_edit.cursorPosition()
