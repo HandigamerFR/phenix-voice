@@ -16,7 +16,7 @@ import numpy as np
 import sounddevice as sd
 from PySide6.QtCore import QTimer
 
-from phenix_voice.os_control.win32_api import user32
+from phenix_voice.os_control.win32_api import focus_window, user32
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 
 
@@ -240,17 +240,25 @@ class CorrectionMixin:
             self.hud.set_correction_edit_text(cleaned)
 
     def _restore_correction_target_focus(self) -> None:
-        """Redonne le focus Win32 à la fenêtre active lors de l'ouverture de « Corriger ça » avant d'injecter."""
+        """Redonne le focus au document cible avant d'injecter la correction.
+
+        Sans ça, SendInput écrit dans la fenêtre de correction elle-même : la
+        correction « semble enregistrée » et réapparaît comme seul choix quand
+        on redit « Corriger ça » (retour terrain 02/12, 09:50:25).
+        """
         hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
-        if hwnd:
-            try:
-                for _ in range(3):
-                    user32.SetForegroundWindow(hwnd)
-                    time.sleep(0.04)
-                    if int(user32.GetForegroundWindow() or 0) == hwnd:
-                        break
-            except Exception:
-                pass
+        if not hwnd:
+            return
+        try:
+            ok = focus_window(hwnd)
+            if not ok:
+                self.injection_logger.log_action(
+                    "focus_restore_failed",
+                    hwnd=hwnd,
+                    foreground=int(user32.GetForegroundWindow() or 0),
+                )
+        except Exception as e:
+            self.injection_logger.log_action("focus_restore_error", error=repr(e))
 
     def _perform_replacement(self, new_text: str, learn: bool) -> None:
         """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
