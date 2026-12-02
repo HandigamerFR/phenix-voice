@@ -101,7 +101,15 @@ class CorrectionMixin:
         self._refresh_correction_after_apply()
 
     def _refresh_correction_after_apply(self) -> None:
-        """Réouvre la fenêtre de correction après une application pour recalculer la grammaire."""
+        """Ne réouvre la fenêtre que s'il reste un correctif grammatical à proposer."""
+        try:
+            context, _segments = self.shadow_buffer.current_sentence()
+            issues = self.grammar_checker.check(context)
+            if not any(issue.suggestions for issue in issues):
+                return
+        except Exception:
+            # En cas d'erreur, on ne réouvre pas : mieux vaut ne pas importuner.
+            return
         try:
             QTimer.singleShot(0, self.open_correction_for_last)
         except Exception:

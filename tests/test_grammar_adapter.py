@@ -152,6 +152,17 @@ def test_current_sentence_retourne_les_segments_de_la_phrase():
     assert len(segments) == 2
 
 
+def test_effacement_utilise_la_longueur_reelle_et_journalise_l_ecart():
+    buf = FakeBuffer()
+    # Ancien segment dont le compteur mémorisé est faux d'un caractère.
+    buf._segments.append(ShadowSegment(" bonjour", "bonjour", 7))
+    logs: list[tuple] = []
+    buf._action_logger = lambda action, **kw: logs.append((action, kw))
+    buf.replace_last_n(" bonjour le monde", 1)
+    assert ("bs", 8) in buf.sent
+    assert any(a == "backspace_count_mismatch" and d["stored"] == 7 and d["actual"] == 8 for a, d in logs)
+
+
 def test_application_de_la_correction_grammaticale_est_journalisee(monkeypatch):
     logs: list[tuple] = []
     transcript: list[tuple] = []
@@ -191,10 +202,27 @@ def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
         _pending_correction_text="",
         _perform_replacement=lambda text, learn: performed.append((text, learn)),
         open_correction_for_last=lambda: None,
+        shadow_buffer=SimpleNamespace(current_sentence=lambda: ("texte corrigé", [])),
+        grammar_checker=SimpleNamespace(check=lambda _text: []),
     )
     ctrl._refresh_correction_after_apply = lambda: PhenixVoiceController._refresh_correction_after_apply(ctrl)
     PhenixVoiceController.apply_manual_correction(ctrl, "  correction écrite  ")
     assert performed == [("correction écrite", True)]
     assert ctrl._pending_correction_text == "correction écrite"
+    assert scheduled == []  # aucun correctif grammatical -> pas de réouverture
+
+
+def test_reouverture_uniquement_s_il_reste_un_correctif(monkeypatch):
+    scheduled: list[tuple] = []
+    monkeypatch.setattr(
+        "phenix_voice.services.correction.QTimer.singleShot",
+        lambda ms, cb: scheduled.append((ms, cb)),
+    )
+    issue = SimpleNamespace(suggestions=("plusieurs",))
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(current_sentence=lambda: ("en plusieur morceaux", [])),
+        grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
+        open_correction_for_last=lambda: None,
+    )
+    PhenixVoiceController._refresh_correction_after_apply(ctrl)
     assert scheduled and scheduled[0][0] == 0
-    assert callable(scheduled[0][1])

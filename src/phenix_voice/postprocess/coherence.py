@@ -215,6 +215,7 @@ def adapt_chunk_to_context(text: str, previous_text: str | None) -> str:
         bool(tail)
         and not tail.endswith("\n")
         and not prev.endswith((" ", "\t"))
+        and tail[-1] not in _OPENING_BRACKETS  # pas d'espace après « ( »
         and text[0] not in "\n "
         and text[0] not in NO_SPACE_BEFORE
     )

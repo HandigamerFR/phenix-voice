@@ -67,6 +67,11 @@ def test_typographie_parenthere_ouvrante_apres_un_mot():
     assert adapt_typography_to_target("(exemple", "") == "(exemple"
 
 
+def test_aucun_espace_ajoute_apres_une_parenthere_ouvrante():
+    assert adapt_chunk_to_context("voyons", "(") == "voyons"
+    assert adapt_chunk_to_context("voyons", "[") == "voyons"
+
+
 def test_typographie_jamais_d_espace_devant_la_ponctuation():
     assert adapt_typography_to_target(", suite", "mot") == ", suite"
     assert adapt_typography_to_target(", suite", " ") == ", suite"
