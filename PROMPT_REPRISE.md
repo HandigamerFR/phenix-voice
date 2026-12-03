@@ -47,7 +47,7 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
 - **Prochaines étapes (ordre choisi)** : **suite complète de jalon à la prochaine session** (toutes les issues #23-#27 livrées) → vérifications terrain → #19/#22 (portage) → #15 (tests) → roadmap étape 2. Etiquette `[D]` du filtre lexical à ajouter si souhaité.
 - **Exigences studio restantes** : (2) enregistrer la reformulation depuis « Corriger ça », (3) bouton « Écouter le segment ».
 - **Anomalies ouvertes** : latence médiane 498 ms (cible <400) ; « Écoute, »/« A la ligne » dictés ; 2 souffles vides ; « Oups » mal classé ; STT vide.
-- **Pièges** : ne pas définir `PHENIX_INJECTION_PATH` en permanence (diagnostic) ; le banc `tools/injection_bench.py` ferme les apps de test en début/fin de série ; quota = prendre son temps, réserver les blocages impossibles.
+- **Pièges** : ne pas définir `PHENIX_INJECTION_PATH` en permanence (diagnostic) ; le banc `tools/injection_bench.py` ferme les apps de test en début/fin de série.
 
 ### 5. Règle de Fin de Session
 Avant de clore notre session (ou à chaque jalon validé), tu devras systématiquement :
