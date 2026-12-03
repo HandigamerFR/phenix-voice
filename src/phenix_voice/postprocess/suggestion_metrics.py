@@ -32,3 +32,9 @@ def quality_counts(origins: list[str] | None) -> dict[str, int]:
     for origin in origins or []:
         counts[origin] = counts.get(origin, 0) + 1
     return counts
+
+
+def exclude_seen(alternatives: list[str], seen: set[str] | None) -> list[str]:
+    """Écarte les hypothèses déjà proposées (cas du redit pendant une correction)."""
+    already = {s.casefold() for s in (seen or set())}
+    return [alt for alt in (alternatives or []) if alt.casefold() not in already]

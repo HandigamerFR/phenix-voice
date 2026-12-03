@@ -44,6 +44,7 @@ from phenix_voice.postprocess.suggestion_origins import (
     classify_alternatives,
     sort_by_origin,
 )
+from phenix_voice.postprocess.suggestion_metrics import exclude_seen
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     SpellingCasingState,
@@ -161,6 +162,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._help_visible = False
         self._pending_correction_text = ""
         self._uia_correction_span = None  # plage UIA en cours de correction (« Corriger X »)
+        self._seen_alternatives: set[str] = set()  # évite de re-proposer la même hypothèse au redit
         self._spelling_mode = False  # Mode épellation (alphabet radio international)
         self._spelling_casing = SpellingCasingState()  # casse « Majuscule / Tout en majuscules »
         self._spelling_from_correction = False  # fenêtre d'épellation ouverte depuis la correction
@@ -458,6 +460,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 target = self.target_reader.read()
                 self._last_target_text = target.text if target else ""
                 prompt_ctx = self.shadow_buffer.recent_context()
+                retrying = bool(self._correction_open)
                 result = self.engine.transcribe(
                     segment,
                     initial_prompt=build_contextual_prompt(
@@ -465,7 +468,14 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         prompt_ctx,
                         target_text=target.text if target else None,
                     ),
+                    # Redire pendant une correction doit proposer de NOUVELLES
+                    # hypothèses : on force le beam (2 hypothèses complètes).
+                    beam_alternatives=retrying,
                 )
+                if retrying:
+                    self.injection_logger.log_action(
+                        "correction_retry", alternatives=len(result.alternatives)
+                    )
 
                 recent_ctx = (
                     self.shadow_buffer.last_segment.injected_text
@@ -517,6 +527,9 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     cleaned_alts = sort_by_origin(
                         processed.text_to_inject or arbitrated.best_text, cleaned_alts
                     )
+                    if retrying:
+                        cleaned_alts = exclude_seen(cleaned_alts, self._seen_alternatives)
+                    self._seen_alternatives.update(cleaned_alts)
                     arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
 
                 # Journalisation diagnostique

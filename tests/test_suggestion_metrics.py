@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from phenix_voice.postprocess.suggestion_metrics import (
+    exclude_seen,
     normalize_answer,
     quality_counts,
     top_k_contains,
@@ -30,3 +31,10 @@ def test_quality_counts():
         "agreement": 1,
         "symbol": 1,
     }
+
+
+def test_rediter_nede_propose_pas_les_memes_hypotheses():
+    assert exclude_seen(["Bonjour", "Bonsoir", "Bonjour !"], {"bonjour"}) == [
+        "Bonsoir",
+        "Bonjour !",
+    ]
