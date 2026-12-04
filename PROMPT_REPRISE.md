@@ -38,7 +38,7 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
 
 ### 4. État Actuel & Prochaines Étapes
 - **État** : dépôt public GPLv3 ; dictée + commandes + épellation + correction anti-dérive fonctionnelles et validées au terrain. Pipeline Whisper ONNX/DirectML, LoRA local entraîné et exporté, UI Automation pour la lecture du document cible, contrôleur découpé en services, `ShadowBuffer` verrouillé (thread-safety), règles mot-à-mot actives. **Suite complète : 258 passed, 0 failed** ; ruff 0 erreur. Dernier commit sur `main`.
-- **Prochaines étapes** : (1) issue **#23** — lancer `tools/prepare_bench_cases.py` puis `tools/bench_suggestions.py --beam` sur les cas extraits pour décider d'activer `PHENIX_BEAM=1` par défaut ; (2) Issue **#15** — tests manquants ; (3) dette technique restante (#1, #3-#17, #19/#22 portage Linux/macOS non prioritaire) ; (4) roadmap : exigence 2 (enregistrer la reformulation depuis « Corriger ça »), étapes 2 à 4.
+- **Prochaines étapes** : (1) **tests terrain en cours** : « Corriger X » (repli ShadowBuffer) et boutons grammaire désactivés tant que la saisie n'est pas validée ; (2) **chantier suggestions** : lire `docs/REFLEXION_SUGGESTIONS.md` et choisir la priorité (taxonomie/générateurs, score unifié, UI liste) ; (3) #19/#22 portage non prioritaire ; (4) roadmap étape 2 et exigence 2.
 - **Pièges** : ne jamais définir `PHENIX_INJECTION_PATH` en permanence (diagnostic seulement) ; `tools/injection_bench.py` ferme les applications de test en début/fin de série ; tests ciblés à chaque modification, suite complète seulement aux jalons.
 
 ### 5. Règle de Fin de Session

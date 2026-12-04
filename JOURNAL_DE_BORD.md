@@ -4,6 +4,11 @@
 
 ---
 
+### 40. Réflexion sur la qualité des suggestions (04/12 soir)
+
+- `docs/REFLEXION_SUGGESTIONS.md` : taxonomie des erreurs (homophones, flexion/accord, acoustique, jargon, ponctuation), générateurs par type, score unifié avec apprentissage **uniquement sur validation explicite**, métrique top-3, et refonte UI (liste pleine largeur au lieu de la grille 3×3).
+- Aucun code modifié ; décision de priorité attendue de l'utilisateur. Ne pas fermer d'issue avant son test terrain.
+
 ### 39. Retour terrain 04/12 soir — « Corriger X » et grammaire (à re-tester)
 
 - « Texte introuvable » : le lecteur UIA ne renvoie rien (aucun `target_text_read` dans les logs). Repli ajouté : chercher X dans le texte du ShadowBuffer (phrase en cours), retrouver les souffles chevauchés et réécrire la phrase sur validation.
