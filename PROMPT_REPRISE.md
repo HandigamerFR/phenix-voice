@@ -2,7 +2,7 @@
 
 > **Mode d'emploi pour l'utilisateur** : Au début d'une nouvelle session (avec moi ou un autre modèle), tu peux simplement copier-coller le bloc ci-dessous, ou me dire : *"Lis le fichier `PROMPT_REPRISE.md` et poursuivons le développement"*.
 >
-> **Consigne pour l'agent IA** : Ce document doit rester **court, synthétique et toujours à jour**. Il ne contient que : le contexte stable (sections 1-3) + l'état actuel et la tâche en cours/prochaine (section 4). À la fin de chaque session, mets à jour **uniquement la section 4**, et consigne les détails et l'historique dans [`JOURNAL_DE_BORD.md`](./JOURNAL_DE_BORD.md) (jamais ici).
+> **Consigne pour l'agent IA** : Ce document doit rester **court, synthétique et toujours à jour**. Il ne contient que : le contexte stable (sections 1-3) + l'état actuel et les prochaines étapes (section 4). À la fin de chaque session, mets à jour **uniquement la section 4** ; consigne les détails et l'historique dans [`JOURNAL_DE_BORD.md`](./JOURNAL_DE_BORD.md) (jamais ici).
 
 ---
 
@@ -16,6 +16,7 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
 - J'ai des compétences en développement logiciel mais je code par ton intermédiaire : garde des explications claires, structurées, et privilégie l'outil `question` (choix multiples cliquables) quand tu as besoin de me faire trancher entre plusieurs options.
 - **Ma configuration matérielle** : Windows (win32), CPU AMD Ryzen 7 3700X (8c/16t), 16 Go RAM, GPU **AMD Radeon RX 5700 XT (8 Go VRAM)**.
   -> *Attention technique majeure : Ma carte graphique est une AMD Radeon (pas de NVIDIA CUDA). Toute brique IA locale doit obligatoirement utiliser **Vulkan, DirectML, ONNX Runtime ou CPU AVX2**.*
+- **Transparence** : code écrit à 100 % par IA, supervisé par un auteur formé au développement il y a une dizaine d'années ; projet estimé à **moins de 25 % terminé**, ouvert aux contributeurs.
 - **Économie de tokens** : limite les appels d'outils (surtout navigateur/Browse) ; je dicte mes messages avec l'app et je publie moi-même sur les forums.
 
 ### 2. Les Piliers Fonctionnels du Projet
@@ -29,25 +30,16 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
    - Fine-tuning léger local (*LoRA* via DirectML) + gestion de profils (ex: normal / fatigué).
 4. **Vocabulaire Moderne & Contrôle Windows** : Importateur moderne d'e-mails/documents, contexte selon l'application active, clics/déplacements souris vocaux et macros.
 
-### 3. Fichiers de Référence du Dépôt (Lis-les au besoin)
-- `docs/CAHIER_DES_CHARGES.md` : Spécifications fonctionnelles détaillées.
-- `docs/ARCHITECTURE.md` : Pipeline technique en 4 étages et feuille de route en 6 phases.
-- `JOURNAL_DE_BORD.md` : Historique complet des sessions précédentes (dernière entrée + annexe A = archive de l'ancienne section 4 de ce fichier).
-- `CONTRIBUTING.md` + issues GitHub `HandigamerFR/phenix-voice` (dépôt public, 22 issues ouvertes) : chantiers ouverts aux contributeurs.
+### 3. Où Trouver les Détails (Lis-les au besoin)
+- `docs/CAHIER_DES_CHARGES.md` : spécifications fonctionnelles détaillées.
+- `docs/ARCHITECTURE.md` : pipeline en 4 étages, stack multi-GPU, section « Portage » (§3.4).
+- `JOURNAL_DE_BORD.md` : historique complet des sessions (dernière entrée + annexe A).
+- `CONTRIBUTING.md`, `AGENTS.md` et les issues GitHub `HandigamerFR/phenix-voice` (**21 ouvertes**) : chantiers et règles de contribution.
 
-### 4. État d'Avancement Actuel & Prochaine Tâche Immédiate
-- **État au 20/11** : dépôt **public** (GPLv3, CONTRIBUTING), **sujet Developpez publié** + retours intégrés (« infaillible » → « filet acoustique », issues #19 portage Linux, #20 purge logs, #21 specs, #22 portage macOS). Étape 5 **FAITE** (LoRA entraîné, export ONNX, validé terrain 18/11, `f3b56c3`). Fixes validés : F8/F9 (`16bf23c`), garde-fou DTW (`a41117f`), doc (`810c37a`). Tests : **164 passed, 1 failed préexistant** (`test_phase1` cmd_oups, hors sujet).
-- **FAIT 29/11 (JOURNAL §20)** : compression de ce fichier (`8904635`, annexe A au JOURNAL), issue **#22** portage macOS ouverte, **nettoyage code mort issue #2 + docstrings/commentaires complets sur les 34 fichiers Python (`src/` + `tools/`, 0 docstring manquante à l'AST, 164 passed, commit `8885806` qui ferme #2)**.
-- **Session 21/11 (ce travail)** : chaîne de qualité mise en place — CI GitHub Actions (`.github/workflows/ci.yml`, pytest sur Windows 3.11/3.12), ruff (0 erreur, config `[tool.ruff]` dans `pyproject.toml`), templates PR/ISSUE (`.github/ISSUE_TEMPLATE/`). `README.md` présentation multi-plateforme (DirectML = Windows-only). Commit `ab6355a`.
-- **FAIT 30/11 (JOURNAL §21)** : présentation multi-plateformes harmonisée (`cd381cf`) — description GitHub + `pyproject.toml` + `README.md` + `CONTRIBUTING.md` + `docs/ARCHITECTURE.md` §3.4 Portage ; issue #1 mise à jour (point CONTRIBUTING contributeurs Linux/macOS). Chaîne de qualité déjà en place (`ab6355a` : CI Windows 3.11/3.12 + ruff + templates, issue #1 encore ouverte) et journal de cette session (`44450b1`).
-- **FAIT 30/11 (JOURNAL §23)** : CI rendue déterministe et verte — ruff épinglé `>=0.6,<0.7` (`722d694`), 18 erreurs lint corrigées + 36 fichiers formatés (`ruff check` 0 erreur, `format --check` 52/52), 171 passed.
-- **FAIT 02/12 (JOURNAL §24)** : issue #18 **terminée** (découpage en `services/correction.py`, `services/mic_state.py`, `os_control/win32_api.py` ; contrôleur ~490 l.) ; suite complète **207 passed, 0 failed** ; règle de commentaire permanente ajoutée à `AGENTS.md` + `CONTRIBUTING.md`. Correctif urgent « Couper Phénix » (filet DTW 2,5 s / seuil 0,135) poussé.
-- **FAIT 01/12 (JOURNAL §24)** : exigence 3 « Écouter le segment » (micro coupé pendant la lecture) + **correction à la cause du test `cmd_oups`** : « oups » ajouté à `OUPS_COMMANDS` (31 tests ciblés verts, y compris le test préexistant). Suite complète de jalon : **199 passed, 0 failed** (première suite entièrement verte). Règle de workflow : tests ciblés à chaque modification, suite complète seulement aux jalons.
-- **FAIT 30/11 (JOURNAL §23-24)** : CI verte et déterministe (ruff `>=0.6,<0.7`, 0 erreur, 59/59 formatés, 194 passed). **Issue #23 ouverte** : qualité des suggestions, chantiers (a) origines+badges, (b) classement accords/combinaisons, (d) grammaire optionnelle, (e) contexte dynamique de phrase (400 car.), (c) beam optionnel `PHENIX_BEAM=1`, (f) métrique top-3/9 + outil `tools/bench_suggestions.py`.
-- **Prochaines étapes (ordre choisi)** : **suite complète de jalon à la prochaine session** (toutes les issues #23-#27 livrées) → vérifications terrain → #19/#22 (portage) → #15 (tests) → roadmap étape 2. Etiquette `[D]` du filtre lexical à ajouter si souhaité.
-- **Exigences studio restantes** : (2) enregistrer la reformulation depuis « Corriger ça », (3) bouton « Écouter le segment ».
-- **Anomalies ouvertes** : latence médiane 498 ms (cible <400) ; « Écoute, »/« A la ligne » dictés ; 2 souffles vides ; « Oups » mal classé ; STT vide.
-- **Pièges** : ne pas définir `PHENIX_INJECTION_PATH` en permanence (diagnostic) ; le banc `tools/injection_bench.py` ferme les apps de test en début/fin de série.
+### 4. État Actuel & Prochaines Étapes
+- **État** : dépôt public GPLv3 ; dictée + commandes + épellation + correction anti-dérive fonctionnelles et validées au terrain. Pipeline Whisper ONNX/DirectML, LoRA local entraîné et exporté, UI Automation pour la lecture du document cible, contrôleur découpé en services (`services/`). **Suite complète : 240 passed, 0 failed** ; ruff 0 erreur. Dernier commit sur `main`.
+- **Prochaines étapes** : (1) issue **#23** — bench terrain `tools/bench_suggestions.py` pour décider d'activer ou non `PHENIX_BEAM=1` par défaut ; (2) Issues **#19/#22** — cartographie et portage Linux/macOS ; (3) Issue **#15** — tests manquants ; (4) dette technique restante (#1, #3-#17) ; (5) roadmap : exigence 2 (enregistrer la reformulation depuis « Corriger ça »), étapes 2 à 4.
+- **Pièges** : ne jamais définir `PHENIX_INJECTION_PATH` en permanence (diagnostic seulement) ; `tools/injection_bench.py` ferme les applications de test en début/fin de série ; tests ciblés à chaque modification, suite complète seulement aux jalons.
 
 ### 5. Règle de Fin de Session
 Avant de clore notre session (ou à chaque jalon validé), tu devras systématiquement :

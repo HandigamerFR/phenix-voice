@@ -4,6 +4,11 @@
 
 ---
 
+### 28. Suite complète de jalon et nettoyage du prompt de reprise (04/12)
+
+- Suite complète : **240 passed, 0 failed** ; ruff 0 erreur. Issues #23 à #27 livrées ; #23 reste ouverte pour le bench terrain décidant du beam par défaut.
+- `PROMPT_REPRISE.md` réécrit : section 4 = **état actuel + prochaines étapes + pièges uniquement** ; entrées « FAIT » supprimées (historique dans ce journal). Sections 1-3 = contexte stable.
+
 ## Session 1 — 10 Novembre 2026 : Cadrage, Cahier des Charges, Architecture & Initialisation
 
 ### 1. Objectif de la session
