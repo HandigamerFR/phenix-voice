@@ -8,6 +8,7 @@
 
 - L'utilisateur confirme que « Corriger le mot X » semble fonctionner approximativement ; à affiner après son test complet (ne pas fermer d'issue avant).
 - Faux positif à corriger plus tard : le mot **« etc »** et d'autres mots ont été reconnus comme la commande **« Effacer ça »**, ce qui efface le dernier souffle à tort. Piste : exiger une forme plus explicite ou vérifier la longueur/le contexte avant d'arbitrer en faveur de `SCRATCH_LAST`.
+- Retour 05/12 00:36 : pas d'amélioration perceptible des suggestions ; grammaticaux ~90 % hors sujet ; segment de correction paramétrée parfois en majuscule. **« Sous-titrage Société Radio-Canada »** identifié dans les logs depuis le 14/11 (encore à 00:26) : ce n'est **pas** un reste de code de développement mais une **hallucination connue de Whisper** sur du bruit/non-parole (VAD trop permissif). Piste : rejeter les segments sans parole confirmée plutôt qu'une liste de phrases.
 - Le modèle bigramme local devra aussi être exploité **au niveau de la dictée directe** (orienter les hypothèses Whisper, sans réécrire le texte sans validation).
 
 ### 42. Chantier cœur : score contextuel + modèle local qui s'affine (04/12 soir)
