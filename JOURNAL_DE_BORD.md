@@ -4,6 +4,12 @@
 
 ---
 
+### 41. Homophonie « ça » / « chat » (04/12 soir)
+
+- Logs 23:19:56 : le STT a entendu « corriger ça », pas « corriger chat ». Nouvelle forme explicite **« Corriger le mot X »** qui lève l'ambiguïté ; « Corriger ça » reste la correction du dernier souffle.
+- Limite restante : le mot « chat » **tapé** dans le chat OpenCode n'est pas lisible par UIA (aucun `target_text_read`) ; le repli ne couvre que le texte dicté. À tester uniquement sur du texte dicté pour l'instant.
+- 27 tests ciblés verts, ruff 0 erreur. Aucune issue fermée.
+
 ### 40. Réflexion sur la qualité des suggestions (04/12 soir)
 
 - `docs/REFLEXION_SUGGESTIONS.md` : taxonomie des erreurs (homophones, flexion/accord, acoustique, jargon, ponctuation), générateurs par type, score unifié avec apprentissage **uniquement sur validation explicite**, métrique top-3, et refonte UI (liste pleine largeur au lieu de la grille 3×3).

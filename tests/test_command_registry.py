@@ -33,5 +33,10 @@ def test_corriger_ca_reste_une_commande_historique():
     assert match_command("Corriger ça") is None
 
 
+def test_corriger_le_mot_leve_l_homophonie_ca_chat():
+    assert match_command("Corriger le mot chat") == ("corriger", "chat", 0)
+    assert match_command("Corriger ça") is None
+
+
 def test_restaurer_le_profil():
     assert match_command("Restaurer le profil") == ("restaurer", "le profil", 0)

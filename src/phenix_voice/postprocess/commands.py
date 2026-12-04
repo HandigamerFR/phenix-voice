@@ -69,9 +69,14 @@ def match_command(text: str) -> tuple[str, str, int] | None:
                     continue
                 if not rest:
                     continue
-                occurrence = 0
                 target = rest
-                m_occ = _OCCURRENCE_RE.search(rest)
+                # « Corriger le mot X » lève l'homophonie ça/chat : sans ce
+                # marqueur, on garde « Corriger ça » = dernier souffle.
+                target = re.sub(
+                    r"^(?:le\s+mot|la\s+mot|mot)\s+", "", target, flags=re.IGNORECASE
+                ).strip()
+                occurrence = 0
+                m_occ = _OCCURRENCE_RE.search(target)
                 if m_occ:
                     target = rest[: m_occ.start()].strip()
                     occurrence = _occurrence_of(m_occ.group(1).strip())
