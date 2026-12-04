@@ -4,6 +4,12 @@
 
 ---
 
+### 30. Bench terrain du beam search (04/12)
+
+- 8 cas extraits de `session_trace.jsonl` et joués avec `tools/bench_suggestions.py --beam` : rapport `logs\bench_suggestions.json`.
+- Résultat : beam améliore le top-3 dans **2 cas sur 8**, ne le dégrade jamais, mais ajoute 26 à 245 ms. En corrigeant `total_ms` pour inclure le beam (`32d990c`), latence médiane passe de ~354 ms (glouton) à ~518 ms (beam) — au-delà de la cible 400 ms.
+- **Décision** : ne pas activer `PHENIX_BEAM=1` par défaut. Le beam reste activé **à la demande** pendant une correction (déjà en place pour le redit, issue #24).
+
 ### 29. Issues bug #13 et #5 fermées (04/12)
 
 - **#13** : `ShadowBuffer` protégé par un `RLock` sur 11 méthodes partagées (injections, corrections, lecture du contexte) ; test de 60 injections concurrentes sans perte.
