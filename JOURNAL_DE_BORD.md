@@ -4,6 +4,13 @@
 
 ---
 
+### 32. Fermeture des issues #17, #8, #9 (04/12)
+
+- **#9** : duplication de la capture de fenêtre cible remplacée par `_remember_correction_target()` ; la table `intent → handler` de #18 couvre le boilerplate de fin-de-commande.
+- **#8** : `set_sleep_state()` centralise état/HUD/journal des transitions veille/écoute ; `toggle_sleep`, `_handle_sleep` et `_handle_wake` l'appellent.
+- **#17** : `ARCHITECTURE.md` et `README.md` corrigés (plus de promesse SQLite ; stockage JSON réel ; restauration des snapshots annoncée comme non exposée, issue #4). `uiautomation` est désormais utilisé via `TargetReader`.
+- 20 tests ciblés verts, ruff 0 erreur. Issues ouvertes : 13 (hors portage).
+
 ### 31. Fermeture d'issues déjà traitées (04/12)
 
 - **#1** chaîne qualité : CI GitHub Actions, ruff, templates PR/ISSUE en place depuis `ab6355a` + `722d694`.

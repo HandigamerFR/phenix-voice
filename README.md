@@ -29,7 +29,7 @@
 1. **Adapté à la dysarthrie et aux voix atypiques** :
    - Apprentissage souple par étalonnage guidé (phonèmes, syllabes, mots, phrases) avec validation utilisateur.
    - Dictionnaire de règles déterministes prioritaires (*« Si tu entends A, écris B »*).
-   - **Protection stricte contre la dérive du profil vocal** : séparation entre *« Corriger + Apprendre »* (erreur du logiciel) et *« Corriger SANS apprendre / Oups »* (bafouillage ou fatigue passagère de l'utilisateur), complétée par des points de restauration (*Snapshots*) du profil.
+   - **Protection stricte contre la dérive du profil vocal** : séparation entre *« Corriger + Apprendre »* (erreur du logiciel) et *« Corriger SANS apprendre / Oups »* (bafouillage ou fatigue passagère de l'utilisateur), complétée par des snapshots automatiques du profil (`user_data/snapshots/` ; la commande de restauration reste à exposer, issue #4).
    - **Commandes vitales protégées contre la dérive** : les commandes de correction elles-mêmes sont personnalisables et protégées par reconnaissance d'empreinte acoustique directe (un filet acoustique, pas une garantie absolue — la détection dépend aussi du micro et du bruit).
 
 2. **Dictée universelle (« Zéro Boîte de Dictée »)** :

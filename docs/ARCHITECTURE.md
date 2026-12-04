@@ -93,7 +93,7 @@
     - *HUD / Barre flottante* : Fenêtre `Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus` (permet de cliquer sur les boutons de correction à la souris **sans jamais retirer le focus clavier de l'application où l'on dicte**).
     - *Phénix Studio* : Fenêtre principale pour l'étalonnage vocal, le dictionnaire $A \rightarrow B$, le vocabulaire, l'import de mails, les macros et la gestion des *Snapshots* du profil.
 - **Stockage Local** :
-  - Base **SQLite** locale (`user_data/profile.db`) + stockage structuré des extraits audio validés (`user_data/samples/*.wav`) et des snapshots de profil (`user_data/snapshots/`).
+  - **Stockage local** : fichiers JSON sous `user_data/` (`learned_rules.json`, `spoken_forms.json`, journaux) + extraits audio validés (`user_data/corrections_learned/`) et snapshots de profil (`user_data/snapshots/`, création automatique ; exposition de la restauration = issue #4). Pas de base SQLite pour l'instant.
 
 ### 3.4 Portage Linux/macOS (objectif, pas encore-opérationnel)
 - **Portable dès aujourd'hui** (pur Python, aucun appel système Windows) : `audio/`, `stt/`, `postprocess/`, la plupart des tests. Un contributeur sous Linux/macOS peut travailler dessus sans installer l'application.
@@ -122,7 +122,7 @@ phenix-voice/
 │       ├── stt/               # Moteur Whisper (Vulkan/ONNX) & gestionnaire LoRA
 │       ├── postprocess/       # Règles A->B, ponctuation hybride, routeur commandes
 │       ├── os_control/        # SendInput, Shadow Buffer, UIAutomation, Souris/Macros
-│       ├── storage/           # Base SQLite, profils, snapshots, importateur mails/docs
+│       ├── storage/           # Paquet vide (plus rien à implémenter ici ; stockage dans user_data/)
 │       └── ui/                # Barre flottante No-Focus & Phénix Studio (PySide6)
 └── tests/                     # Tests unitaires et scripts de benchmark matériel
 ```

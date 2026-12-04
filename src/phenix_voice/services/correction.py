@@ -23,13 +23,8 @@ from phenix_voice.postprocess.coherence import is_textual_only_correction
 class CorrectionMixin:
     """Méthodes de correction du contrôleur (mixin sans état propre)."""
 
-    def open_correction_for_last(self) -> None:
-        """Ouvre le volet de correction sur le dernier segment dicté."""
-        last = self.shadow_buffer.last_segment
-        if last is None:
-            self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
-            return
-        # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter la correction même si le HUD prend le focus
+    def _remember_correction_target(self) -> None:
+        """Mémorise la fenêtre active comme cible de la correction (une seule copie de ce boilerplate)."""
         try:
             fg = int(user32.GetForegroundWindow() or 0)
             hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
@@ -37,6 +32,14 @@ class CorrectionMixin:
                 self._correction_target_hwnd = fg
         except Exception:
             pass
+
+    def open_correction_for_last(self) -> None:
+        """Ouvre le volet de correction sur le dernier segment dicté."""
+        last = self.shadow_buffer.last_segment
+        if last is None:
+            self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
+            return
+        self._remember_correction_target()
         self._correction_open = True
         self._learn_on_correction = True
         self._pending_correction_text = last.injected_text.strip()
@@ -177,14 +180,7 @@ class CorrectionMixin:
             self.hud.set_transcript(f"[Alternative {choice_1_based} indisponible]", 0.0)
             return
         replacement = last.alternatives[idx]
-        # Mémoriser la fenêtre cible (éditeur) pour pouvoir y réinjecter après validation
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
-                self._correction_target_hwnd = fg
-        except Exception:
-            pass
+        self._remember_correction_target()
         self._correction_open = True
         self._pending_correction_text = replacement
         self.hud.show_correction_panel(

@@ -728,19 +728,8 @@ def _handle_exit_spelling(
 
 
 def _handle_sleep(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
-    """Handler de l'intention SLEEP (extrait de _stt_worker_loop, comportement identique)."""
-    prev_sleeping, prev_muted = ctrl.is_sleeping, ctrl.is_muted
-    ctrl.is_sleeping = True
-    ctrl._exit_spelling_mode()
-    ctrl.hud.set_state(MicState.SLEEPING)
-    ctrl.injection_logger.log_action(
-        "sleep_state_changed",
-        source="voice",
-        previous_sleeping=prev_sleeping,
-        sleeping=True,
-        previous_muted=prev_muted,
-        muted=ctrl.is_muted,
-    )
+    """Handler de l'intention SLEEP (transition centralisée dans `set_sleep_state`)."""
+    ctrl.set_sleep_state(True, "voice")
     ctrl.injection_logger.log_action(
         "command_executed", intent=processed.intent.value, sleeping=True
     )
@@ -748,20 +737,9 @@ def _handle_sleep(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrat
 
 
 def _handle_wake(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
-    """Handler de l'intention WAKE (extrait de _stt_worker_loop, comportement identique)."""
-    prev_sleeping, prev_muted = ctrl.is_sleeping, ctrl.is_muted
-    ctrl.is_sleeping = False
-    ctrl.processor.reset_context()
-    ctrl.hud.set_state(MicState.LISTENING)
+    """Handler de l'intention WAKE (transition centralisée dans `set_sleep_state`)."""
+    ctrl.set_sleep_state(False, "voice")
     ctrl.hud.set_transcript("Écoute reprise — Parlez librement", result.total_ms)
-    ctrl.injection_logger.log_action(
-        "sleep_state_changed",
-        source="voice",
-        previous_sleeping=prev_sleeping,
-        sleeping=False,
-        previous_muted=prev_muted,
-        muted=ctrl.is_muted,
-    )
     ctrl.injection_logger.log_action(
         "command_executed", intent=processed.intent.value, sleeping=False
     )

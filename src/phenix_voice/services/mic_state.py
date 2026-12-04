@@ -71,6 +71,34 @@ class MicStateMixin:
             via="voice_command",
         )
 
+    def set_sleep_state(
+        self,
+        sleeping: bool,
+        source: str = "voice",
+        previous_sleeping: bool | None = None,
+        previous_muted: bool | None = None,
+        **details: Any,
+    ) -> None:
+        """Transition unique vers la veille/l'écoute : état, HUD et journal en un seul endroit."""
+        old_sleeping = self.is_sleeping if previous_sleeping is None else previous_sleeping
+        old_muted = self.is_muted if previous_muted is None else previous_muted
+        self.is_sleeping = sleeping
+        if sleeping:
+            self._exit_spelling_mode()
+            self.hud.set_state(MicState.SLEEPING)
+        else:
+            self.processor.reset_context()
+            self.hud.set_state(MicState.LISTENING)
+        self.injection_logger.log_action(
+            "sleep_state_changed",
+            source=source,
+            previous_sleeping=old_sleeping,
+            sleeping=sleeping,
+            previous_muted=old_muted,
+            muted=self.is_muted,
+            **details,
+        )
+
     def toggle_sleep(self, source_or_checked: Any = "ui", **details) -> None:
         """Bascule entre Écoute Active et Veille vocale (« Phénix repos » / F9)."""
         # Même retrait que toggle_mute : source="hotkey" vient de hotkeys.py
@@ -81,33 +109,19 @@ class MicStateMixin:
                 "sleep_toggle_ignored", source=source, reason="engine_not_ready", **details
             )
             return
-        prev_sleeping = self.is_sleeping
-        prev_muted = self.is_muted
-        if self.is_muted:
-            # Si le micro était coupé, F9 le passe en veille vocale
+        was_muted = self.is_muted
+        if was_muted:
+            # Si le micro était coupé, F9 le passe en veille vocale.
             self.is_muted = False
-            self.is_sleeping = True
             self.capture.set_paused(False)
-            self.hud.set_state(MicState.SLEEPING)
-        else:
-            self.is_sleeping = not self.is_sleeping
-            if self.is_sleeping:
-                self.hud.set_state(MicState.SLEEPING)
-            else:
-                self.processor.reset_context()
-                self.hud.set_state(MicState.LISTENING)
-        self.injection_logger.log_action(
-            "sleep_state_changed",
-            source=source,
-            previous_sleeping=prev_sleeping,
-            sleeping=self.is_sleeping,
-            previous_muted=prev_muted,
-            muted=self.is_muted,
+        target = True if was_muted else not self.is_sleeping
+        self.set_sleep_state(
+            target,
+            source,
+            previous_sleeping=self.is_sleeping,
+            previous_muted=was_muted,
             **details,
         )
-        # La veille vocale ferme la fenêtre d'épellation (la reprise n'est pas mémorisée).
-        if self.is_sleeping:
-            self._exit_spelling_mode()
 
     def _on_speech_state_change(self, speaking: bool) -> None:
         """Met à jour l'indicateur visuel du HUD (`SPEAKING` / `LISTENING`) selon l'état du VAD."""

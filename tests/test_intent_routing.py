@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from phenix_voice.main import _INTENT_HANDLERS, acoustic_match_for_mode, dispatch_intent
+from phenix_voice.services.mic_state import MicStateMixin
 from phenix_voice.postprocess.punctuation import VoiceIntentType
 
 
@@ -48,6 +49,9 @@ def make_ctrl(**overrides):
         apply_pending_correction=record("apply_pending"),
         _spelling_casing=SimpleNamespace(apply_command=record("apply_casing")),
         calls=calls,
+    )
+    ctrl.set_sleep_state = lambda sleeping, source="voice", **kw: MicStateMixin.set_sleep_state(
+        ctrl, sleeping, source, **kw
     )
     for key, value in overrides.items():
         setattr(ctrl, key, value)
