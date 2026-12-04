@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 from PySide6.QtWidgets import QApplication
 
+from phenix_voice.profile.log_policy import should_log_segment
 from phenix_voice.profile.snapshot import (
     InjectionTraceLogger,
     ProfileSnapshotManager,
@@ -132,6 +133,39 @@ def insert_chunk_at_cursor(pending: str, chunk: str, cursor: int) -> tuple[str, 
 def acoustic_match_for_mode(protector: Any, segment: np.ndarray, spelling_mode: bool) -> Any:
     """Désactive le filet de commandes en épellation (sinon « Alpha » devient « Effacer ça »)."""
     return None if spelling_mode else protector.match_command(segment)
+
+
+def _write_dictation_debug(result: Any, arbitrated: Any, processed: Any, logger: Any) -> None:
+    """Écrit le journal de debug ; appelé uniquement hors mode privé (issue #20)."""
+    try:
+        log_dir = Path("logs")
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with open(log_dir / "dictation_debug.jsonl", "a", encoding="utf-8") as lf:
+            lf.write(
+                json.dumps(
+                    {
+                        "ts": time.strftime("%H:%M:%S"),
+                        "dur_s": round(result.audio_duration_s, 2),
+                        "ms": round(result.total_ms, 0),
+                        "enc_ms": round(result.encoder_ms, 0),
+                        "dec_ms": round(result.decoder_ms, 0),
+                        "beam_ms": round(result.beam_ms, 0),
+                        "bucket": result.bucket_frames,
+                        "provider": result.provider,
+                        "raw_stt": result.text,
+                        "arbitrated": arbitrated.best_text,
+                        "plaus": round(arbitrated.plausibility_score, 2),
+                        "conf": round(result.confidence, 2),
+                        "intent": processed.intent.value,
+                        "injected": processed.text_to_inject,
+                        "alts": arbitrated.ranked_alternatives[:9],
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    except (OSError, TypeError, ValueError) as exc:
+        logger.log_action("dictation_log_failed", error=repr(exc))
 
 
 class PhenixVoiceController(CorrectionMixin, MicStateMixin):
@@ -532,39 +566,9 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     self._seen_alternatives.update(cleaned_alts)
                     arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
 
-                # Journalisation diagnostique
-                try:
-                    log_dir = Path("logs")
-                    log_dir.mkdir(parents=True, exist_ok=True)
-                    with open(log_dir / "dictation_debug.jsonl", "a", encoding="utf-8") as lf:
-                        lf.write(
-                            json.dumps(
-                                {
-                                    "ts": time.strftime("%H:%M:%S"),
-                                    "dur_s": round(result.audio_duration_s, 2),
-                                    "ms": round(result.total_ms, 0),
-                                    # Champs déjà calculés par le moteur : on les
-                                    # exploite pour le diagnostic latence (issue #6).
-                                    "enc_ms": round(result.encoder_ms, 0),
-                                    "dec_ms": round(result.decoder_ms, 0),
-                                    "beam_ms": round(result.beam_ms, 0),
-                                    "bucket": result.bucket_frames,
-                                    "provider": result.provider,
-                                    "raw_stt": result.text,
-                                    "arbitrated": arbitrated.best_text,
-                                    "plaus": round(arbitrated.plausibility_score, 2),
-                                    "conf": round(result.confidence, 2),
-                                    "intent": processed.intent.value,
-                                    "injected": processed.text_to_inject,
-                                    "alts": arbitrated.ranked_alternatives[:9],
-                                },
-                                ensure_ascii=False,
-                            )
-                            + "\n"
-                        )
-                except (OSError, TypeError, ValueError) as exc:
-                    self.injection_logger.log_action(
-                        "dictation_log_failed", error=repr(exc)
+                if should_log_segment():
+                    _write_dictation_debug(
+                        result, arbitrated, processed, self.injection_logger
                     )
 
                 # Trace de session avec audio (rotation bornée) pour savoir ce qui a été réellement dit

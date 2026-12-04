@@ -28,6 +28,8 @@ from pathlib import Path
 import numpy as np
 import wave
 
+from phenix_voice.profile.log_policy import should_log_action, should_log_segment
+
 try:
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
 except Exception:
@@ -182,6 +184,8 @@ class SessionTraceLogger:
         Retourne l'horodatage `YYYYmmdd_HHMMSS` du segment, ou `None` si la
         journalisation a échoué (jamais d'exception propagée).
         """
+        if not should_log_segment():
+            return None
         try:
             self.audio_dir.mkdir(parents=True, exist_ok=True)
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -296,6 +300,8 @@ class InjectionTraceLogger:
         Aucune exception propagée : un problème de journalisation ne doit pas
         interrompre la dictée.
         """
+        if not should_log_action(action):
+            return
         try:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             hwnd, title = _get_foreground_window_info()

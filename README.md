@@ -38,6 +38,27 @@
 3. **100 % Local & Multi-GPU (AMD, Intel, NVIDIA)** :
    - Conçu pour tourner rapidement (< 500 ms) sur des configurations de milieu de gamme sans nécessiter de carte NVIDIA (support natif **Vulkan / DirectML / ONNX** pour les GPU AMD Radeon et Intel).
 
+## Configuration & Périmètre
+
+| Usage | RAM | VRAM / GPU | État |
+| :--- | :--- | :--- | :--- |
+| Configuration testée (auteur) | 16 Go | AMD RX 5700 XT 8 Go, DirectML | fonctionnelle (dictée, commandes, LoRA local) |
+| Configuration minimale | **non vérifiée** | **non vérifiée** | pas de chiffre garanti |
+| Portable 4-8 Go | non testé | non testé | Unknown — nécessite un retour terrain |
+| Mobile | — | — | hors sujet (pas de portage prévu) |
+
+Le modèle Whisper large-v3-turbo FP16 occupe environ 1,5 Go sur disque. Des modèles plus petits (`whisper-small`/turbo) sont envisageables pour les machines modestes, **non benchmarkés** ici. Benchmark reproductible : `python tools\bench_hw.py --segments 8` → `logs\bench_hw.json` + `.md` (latence uniquement ; VRAM/RAM non mesurées, voir `tools\lora_bench.py` pour le banc ROCm).
+
+## Journaux & Confidentialité
+
+Tout reste **sur la machine**, aucun réseau. En développement, Phénix conserve :
+
+- `logs\dictation_debug.jsonl`, `logs\session_trace.jsonl` : texte dicté, hypothèses, intentions ;
+- `logs\injection_trace.jsonl` : actions et fenêtre cible ;
+- `user_data\session_audio\seg_*.wav` : audio de chaque souffle (rotation par nombre).
+
+Pour un usage grand public, définir `PHENIX_PRIVATE=1` avant le lancement : **seules les erreurs** sont journalisées, aucun texte ni audio de dictée n'est conservé. Purge manuelle : `python tools\purge_logs.py` (simulation) puis `--apply` (suppression réelle, WAV en premier).
+
 ---
 
 ## Documentation du Projet
