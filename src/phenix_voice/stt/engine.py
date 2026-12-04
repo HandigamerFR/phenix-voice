@@ -629,6 +629,10 @@ class WhisperDirectMLEngine:
             alternatives = alternatives[:num_alternatives]
             beam_ms = (time.perf_counter() - t_beam0) * 1000.0
 
+        # Recalculé APRÈS le beam : total_ms doit inclure son surcoût, sinon le
+        # bench sous-estime la latence réelle de ce mode optionnel.
+        total_ms = (time.perf_counter() - t_start) * 1000.0
+
         return TranscriptionResult(
             text=main_text,
             alternatives=alternatives,
