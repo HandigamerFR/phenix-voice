@@ -130,6 +130,12 @@ class CorrectionMixin:
         recorded = getattr(self.processor.spoken_forms, "last_recorded", None)
         h, w = recorded if (ok and recorded) else (heard, written)
         if ok:
+            # Issue #5 : la règle mot-à-mot est désormais apprise dans
+            # `learned_rules.json`, pas seulement dans le dictionnaire de formes.
+            engine = getattr(self.processor, "rule_engine", None)
+            if engine is not None:
+                engine.learn_word_mapping(h, w)
+                self.arbitrator.reload()
             msg = f"[Forme orale ajoutée : « {h} » → « {w} »]"
         else:
             msg = "[Forme orale non ajoutée (texte identique ou trop court)]"

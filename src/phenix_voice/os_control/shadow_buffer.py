@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable
+import threading
+
 import numpy as np
 
 from phenix_voice.os_control.injector import (
@@ -56,6 +58,8 @@ class ShadowBuffer:
         action_logger: Callable[..., Any] | None = None,
     ) -> None:
         """Initialise la file tournante des `max_segments` derniers souffles injectés."""
+        # Mutation depuis le thread STT, lecture depuis le thread GUI : verrou réentrant.
+        self._lock = threading.RLock()
         self._segments: deque[ShadowSegment] = deque(maxlen=max_segments)
         self._active_selection_len: int = 0
         self._action_logger = action_logger
@@ -71,91 +75,97 @@ class ShadowBuffer:
     @property
     def last_segment(self) -> ShadowSegment | None:
         """Dernier souffle injecté encore présent dans le tampon, ou `None`."""
-        return self._segments[-1] if self._segments else None
+        with self._lock:
+            return self._segments[-1] if self._segments else None
 
     def recent_text(self, count: int = 3) -> str:
         """Texte des `count` derniers souffles concaténé (hérité ; remplacé par `recent_context`)."""
-        return "".join(seg.injected_text for seg in list(self._segments)[-count:])
+        with self._lock:
+            return "".join(seg.injected_text for seg in list(self._segments)[-count:])
 
     def recent_context(self, max_chars: int = 400) -> str:
         """Texte de la phrase en cours (voir `current_sentence`)."""
-        return self.current_sentence(max_chars)[0]
+        with self._lock:
+            return self.current_sentence(max_chars)[0]
 
     def current_sentence(self, max_chars: int = 400) -> tuple[str, list[ShadowSegment]]:
         """Phrase en cours et segments qui la composent (issue #23 : retour sur souffles précédents)."""
-        parts: list[str] = []
-        used: list[ShadowSegment] = []
-        total = 0
-        for idx, seg in enumerate(reversed(self._segments)):
-            text = seg.injected_text
-            if not text:
-                continue
-            if idx > 0 and text.rstrip().endswith((".", "!", "?", "…", "\n")):
-                break
-            parts.append(text)
-            used.append(seg)
-            total += len(text)
-            if total >= max_chars:
-                break
-        context = "".join(reversed(parts))
-        if len(context) > max_chars:
-            context = context[-max_chars:]
-            first_space = context.find(" ")
-            if first_space != -1:
-                context = context[first_space + 1 :]
-        return context, list(reversed(used))
+        with self._lock:
+            parts: list[str] = []
+            used: list[ShadowSegment] = []
+            total = 0
+            for idx, seg in enumerate(reversed(self._segments)):
+                text = seg.injected_text
+                if not text:
+                    continue
+                if idx > 0 and text.rstrip().endswith((".", "!", "?", "…", "\n")):
+                    break
+                parts.append(text)
+                used.append(seg)
+                total += len(text)
+                if total >= max_chars:
+                    break
+            context = "".join(reversed(parts))
+            if len(context) > max_chars:
+                context = context[-max_chars:]
+                first_space = context.find(" ")
+                if first_space != -1:
+                    context = context[first_space + 1 :]
+            return context, list(reversed(used))
 
     def replace_last_n(
         self, new_text: str, count: int, discard_audio: bool = False
     ) -> tuple[list[ShadowSegment], ShadowSegment | None]:
         """Remplace les `count` derniers souffles par `new_text` (retour sur validation)."""
-        if not new_text:
-            return [], None
-        old: list[ShadowSegment] = []
-        total_bs = 0
-        stored_bs = 0
-        for _ in range(max(0, count)):
-            if not self._segments:
-                break
-            seg = self._segments.pop()
-            old.append(seg)
-            stored_bs += seg.backspace_count
-            # Le nombre mémorisé peut différer d'un caractère (anciens segments
-            # corrigés) : la longueur réellement injectée fait foi, sinon il
-            # reste une lettre dans le document ("mot en double", 02/12).
-            total_bs += sum(1 for ch in seg.injected_text if ch != "\r")
-        if total_bs != stored_bs:
+        with self._lock:
+            if not new_text:
+                return [], None
+            old: list[ShadowSegment] = []
+            total_bs = 0
+            stored_bs = 0
+            for _ in range(max(0, count)):
+                if not self._segments:
+                    break
+                seg = self._segments.pop()
+                old.append(seg)
+                stored_bs += seg.backspace_count
+                # Le nombre mémorisé peut différer d'un caractère (anciens segments
+                # corrigés) : la longueur réellement injectée fait foi, sinon il
+                # reste une lettre dans le document ("mot en double", 02/12).
+                total_bs += sum(1 for ch in seg.injected_text if ch != "\r")
+            if total_bs != stored_bs:
+                self._log_action(
+                    "backspace_count_mismatch", stored=stored_bs, actual=total_bs
+                )
+            if total_bs > 0:
+                self._send_backspaces(total_bs)
+            # Injecte la version corrigée dans la fenêtre cible, comme une dictée normale.
+            new_bs, send_stats = self._send_text(new_text)
+            audios = [s.audio_pcm for s in old if s.audio_pcm is not None]
+            merged_audio = np.concatenate(audios) if audios else None
+            if discard_audio:
+                merged_audio = None
             self._log_action(
-                "backspace_count_mismatch", stored=stored_bs, actual=total_bs
+                "replace_last_n",
+                removed=len(old),
+                backspaces=total_bs,
+                text=new_text,
+                **send_stats,
             )
-        if total_bs > 0:
-            self._send_backspaces(total_bs)
-        # Injecte la version corrigée dans la fenêtre cible, comme une dictée normale.
-        new_bs, send_stats = self._send_text(new_text)
-        audios = [s.audio_pcm for s in old if s.audio_pcm is not None]
-        merged_audio = np.concatenate(audios) if audios else None
-        if discard_audio:
-            merged_audio = None
-        self._log_action(
-            "replace_last_n",
-            removed=len(old),
-            backspaces=total_bs,
-            text=new_text,
-            **send_stats,
-        )
-        new_seg = ShadowSegment(
-            injected_text=new_text,
-            raw_text=new_text,
-            backspace_count=new_bs,
-            audio_pcm=merged_audio,
-        )
-        self._segments.append(new_seg)
-        self._active_selection_len = 0
-        return old, new_seg
+            new_seg = ShadowSegment(
+                injected_text=new_text,
+                raw_text=new_text,
+                backspace_count=new_bs,
+                audio_pcm=merged_audio,
+            )
+            self._segments.append(new_seg)
+            self._active_selection_len = 0
+            return old, new_seg
 
     def clear_context(self) -> None:
         """Appelé lorsque l'utilisateur clique ailleurs à la souris."""
-        self._active_selection_len = 0
+        with self._lock:
+            self._active_selection_len = 0
 
     def inject_and_record(
         self,
@@ -166,55 +176,57 @@ class ShadowBuffer:
         alternative_origins: list[str] | None = None,
     ) -> ShadowSegment | None:
         """Injecte `text_to_inject` dans la fenêtre active et l'enregistre dans le Shadow Buffer."""
-        if not text_to_inject:
-            return None
+        with self._lock:
+            if not text_to_inject:
+                return None
 
-        bs_count, send_stats = self._send_text(text_to_inject)
-        final_alternatives = list(alternatives or [])
-        origins = list(alternative_origins or [])
-        self._log_action(
-            "inject_text",
-            text=text_to_inject,
-            raw_text=raw_text,
-            backspace_equiv=bs_count,
-            alternatives=final_alternatives,
-            origins=origins,
-            **send_stats,
-        )
-        seg = ShadowSegment(
-            injected_text=text_to_inject,
-            raw_text=raw_text,
-            backspace_count=bs_count,
-            alternatives=final_alternatives,
-            alternative_origins=origins,
-            audio_pcm=audio_pcm,
-        )
-        self._segments.append(seg)
-        self._active_selection_len = 0
-        return seg
+            bs_count, send_stats = self._send_text(text_to_inject)
+            final_alternatives = list(alternatives or [])
+            origins = list(alternative_origins or [])
+            self._log_action(
+                "inject_text",
+                text=text_to_inject,
+                raw_text=raw_text,
+                backspace_equiv=bs_count,
+                alternatives=final_alternatives,
+                origins=origins,
+                **send_stats,
+            )
+            seg = ShadowSegment(
+                injected_text=text_to_inject,
+                raw_text=raw_text,
+                backspace_count=bs_count,
+                alternatives=final_alternatives,
+                alternative_origins=origins,
+                audio_pcm=audio_pcm,
+            )
+            self._segments.append(seg)
+            self._active_selection_len = 0
+            return seg
 
     def scratch_last(self, discard_audio: bool = True) -> ShadowSegment | None:
         """Efface le dernier segment injecté dans la fenêtre active via VK_BACK."""
-        if not self._segments:
-            self._log_action("scratch_last", result="no_segment")
-            return None
-        seg = self._segments.pop()
-        bs_stats = (
-            self._send_backspaces(seg.backspace_count)
-            if seg.backspace_count > 0
-            else self._send_backspaces(0)
-        )
-        self._log_action(
-            "scratch_last",
-            result="erased",
-            erased_text=seg.injected_text,
-            discard_audio=discard_audio,
-            **bs_stats,
-        )
-        if discard_audio:
-            seg.audio_pcm = None
-        self._active_selection_len = 0
-        return seg
+        with self._lock:
+            if not self._segments:
+                self._log_action("scratch_last", result="no_segment")
+                return None
+            seg = self._segments.pop()
+            bs_stats = (
+                self._send_backspaces(seg.backspace_count)
+                if seg.backspace_count > 0
+                else self._send_backspaces(0)
+            )
+            self._log_action(
+                "scratch_last",
+                result="erased",
+                erased_text=seg.injected_text,
+                discard_audio=discard_audio,
+                **bs_stats,
+            )
+            if discard_audio:
+                seg.audio_pcm = None
+            self._active_selection_len = 0
+            return seg
 
     def replace_last(
         self,
@@ -224,101 +236,103 @@ class ShadowBuffer:
         """Remplace le dernier segment dicté par `new_text` directement dans la fenêtre active.
         Retourne `(ancien_segment, nouveau_segment)`.
         """
-        if not self._segments:
-            self._log_action("replace_last", result="no_prior_segment", new_text=new_text)
-            new_seg = self.inject_and_record(new_text, raw_text=new_text)
-            return None, new_seg
+        with self._lock:
+            if not self._segments:
+                self._log_action("replace_last", result="no_prior_segment", new_text=new_text)
+                new_seg = self.inject_and_record(new_text, raw_text=new_text)
+                return None, new_seg
 
-        old_seg = self._segments.pop()
-        bs_stats = (
-            self._send_backspaces(old_seg.backspace_count)
-            if old_seg.backspace_count > 0
-            else self._send_backspaces(0)
-        )
-        self._log_action(
-            "replace_last_backspace",
-            erased_text=old_seg.injected_text,
-            **bs_stats,
-        )
+            old_seg = self._segments.pop()
+            bs_stats = (
+                self._send_backspaces(old_seg.backspace_count)
+                if old_seg.backspace_count > 0
+                else self._send_backspaces(0)
+            )
+            self._log_action(
+                "replace_last_backspace",
+                erased_text=old_seg.injected_text,
+                **bs_stats,
+            )
 
-        # Préserver l'espace initial si l'ancien segment commençait par une espace,
-        # SAUF si le nouveau texte commence par un signe (« ,il y a encore… ») :
-        # on ne force jamais d'espace devant la ponctuation (typographie partagée
-        # avec `adapt_chunk_to_context` via `NO_SPACE_BEFORE`).
-        formatted_new = new_text
-        if (
-            old_seg.injected_text.startswith(" ")
-            and not formatted_new.startswith(" ")
-            and not formatted_new.startswith("\n")
-            and formatted_new[:1] not in NO_SPACE_BEFORE
-        ):
-            formatted_new = " " + formatted_new
+            # Préserver l'espace initial si l'ancien segment commençait par une espace,
+            # SAUF si le nouveau texte commence par un signe (« ,il y a encore… ») :
+            # on ne force jamais d'espace devant la ponctuation (typographie partagée
+            # avec `adapt_chunk_to_context` via `NO_SPACE_BEFORE`).
+            formatted_new = new_text
+            if (
+                old_seg.injected_text.startswith(" ")
+                and not formatted_new.startswith(" ")
+                and not formatted_new.startswith("\n")
+                and formatted_new[:1] not in NO_SPACE_BEFORE
+            ):
+                formatted_new = " " + formatted_new
 
-        new_bs, send_stats = self._send_text(formatted_new)
-        self._log_action(
-            "replace_last_inject",
-            text=formatted_new,
-            raw_text=new_text,
-            backspace_equiv=new_bs,
-            **send_stats,
-        )
-        new_seg = ShadowSegment(
-            injected_text=formatted_new,
-            raw_text=new_text,
-            backspace_count=new_bs,
-            alternatives=[],
-            audio_pcm=None if discard_audio else old_seg.audio_pcm,
-        )
-        self._segments.append(new_seg)
-        if discard_audio:
-            old_seg.audio_pcm = None
-        return old_seg, new_seg
+            new_bs, send_stats = self._send_text(formatted_new)
+            self._log_action(
+                "replace_last_inject",
+                text=formatted_new,
+                raw_text=new_text,
+                backspace_equiv=new_bs,
+                **send_stats,
+            )
+            new_seg = ShadowSegment(
+                injected_text=formatted_new,
+                raw_text=new_text,
+                backspace_count=new_bs,
+                alternatives=[],
+                audio_pcm=None if discard_audio else old_seg.audio_pcm,
+            )
+            self._segments.append(new_seg)
+            if discard_audio:
+                old_seg.audio_pcm = None
+            return old_seg, new_seg
 
     def select_word_in_last_segments(self, target_word: str) -> bool:
         """Recherche `target_word` dans le texte récemment dicté et le sélectionne dans la fenêtre
         active via des déplacements curseur (`Left` puis `Shift + Left`).
         """
-        target_clean = target_word.strip().lower()
-        if not target_clean or not self._segments:
-            self._log_action("select_word", target=target_word, result="no_match_or_context")
-            return False
+        with self._lock:
+            target_clean = target_word.strip().lower()
+            if not target_clean or not self._segments:
+                self._log_action("select_word", target=target_word, result="no_match_or_context")
+                return False
 
-        # Reconstruire la chaîne récente sur la ligne courante (sans traverser un saut de ligne)
-        full_recent = "".join(s.injected_text for s in self._segments)
-        last_nl = full_recent.rfind("\n")
-        current_line = full_recent[last_nl + 1 :] if last_nl != -1 else full_recent
+            # Reconstruire la chaîne récente sur la ligne courante (sans traverser un saut de ligne)
+            full_recent = "".join(s.injected_text for s in self._segments)
+            last_nl = full_recent.rfind("\n")
+            current_line = full_recent[last_nl + 1 :] if last_nl != -1 else full_recent
 
-        idx = current_line.lower().rfind(target_clean)
-        if idx == -1:
-            self._log_action("select_word", target=target_word, result="not_found")
-            return False
+            idx = current_line.lower().rfind(target_clean)
+            if idx == -1:
+                self._log_action("select_word", target=target_word, result="not_found")
+                return False
 
-        chars_from_end_to_word_end = len(current_line) - (idx + len(target_clean))
-        word_len = len(target_clean)
+            chars_from_end_to_word_end = len(current_line) - (idx + len(target_clean))
+            word_len = len(target_clean)
 
-        events: list[INPUT] = []
-        # 1. Reculer jusqu'à la fin du mot cible
-        for _ in range(chars_from_end_to_word_end):
-            events.extend(_make_vk_events(VK_LEFT))
+            events: list[INPUT] = []
+            # 1. Reculer jusqu'à la fin du mot cible
+            for _ in range(chars_from_end_to_word_end):
+                events.extend(_make_vk_events(VK_LEFT))
 
-        # 2. Maintenir Shift et reculer sur la longueur du mot pour le sélectionner
-        shift_down, shift_up = _make_vk_events(VK_SHIFT)
-        events.append(shift_down)
-        for _ in range(word_len):
-            events.extend(_make_vk_events(VK_LEFT))
-        events.append(shift_up)
+            # 2. Maintenir Shift et reculer sur la longueur du mot pour le sélectionner
+            shift_down, shift_up = _make_vk_events(VK_SHIFT)
+            events.append(shift_down)
+            for _ in range(word_len):
+                events.extend(_make_vk_events(VK_LEFT))
+            events.append(shift_up)
 
-        send_stats = self._send_events_batched(events)
-        self._active_selection_len = word_len
-        self._log_action(
-            "select_word",
-            target=target_word,
-            result="ok",
-            left_moves_to_end=chars_from_end_to_word_end,
-            shift_left_count=word_len,
-            **send_stats,
-        )
-        return True
+            send_stats = self._send_events_batched(events)
+            self._active_selection_len = word_len
+            self._log_action(
+                "select_word",
+                target=target_word,
+                result="ok",
+                left_moves_to_end=chars_from_end_to_word_end,
+                shift_left_count=word_len,
+                **send_stats,
+            )
+            return True
 
     def press_enter_key(self) -> None:
         """Envoie une pression franche sur la touche Entrée (`VK_RETURN`).
@@ -326,15 +340,16 @@ class ShadowBuffer:
         Réutilise :meth:`_send_text` pour bénéficier du choix automatique de chemin
         (Bloc-notes Win11 : VK_RETURN envoyé en messages, sinon SendInput).
         """
-        _bs_count, send_stats = self._send_text("\n")
-        self._log_action("press_enter", **send_stats)
-        self._segments.append(
-            ShadowSegment(
-                injected_text="\n",
-                raw_text="Presser Entrée",
-                backspace_count=1,
+        with self._lock:
+            _bs_count, send_stats = self._send_text("\n")
+            self._log_action("press_enter", **send_stats)
+            self._segments.append(
+                ShadowSegment(
+                    injected_text="\n",
+                    raw_text="Presser Entrée",
+                    backspace_count=1,
+                )
             )
-        )
 
     @staticmethod
     def _send_events_batched(events: list[INPUT], batch_size: int = 64) -> dict:

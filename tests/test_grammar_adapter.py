@@ -227,3 +227,28 @@ def test_reouverture_uniquement_s_il_reste_un_correctif(monkeypatch):
     )
     PhenixVoiceController._refresh_correction_after_apply(ctrl)
     assert scheduled and scheduled[0][0] == 0
+
+
+def test_forme_orale_apprend_aussi_la_regle_mot_a_mot():
+    """Issue #5 : `learn_word_mapping` n'était jamais appelé."""
+    learned: list[tuple] = []
+    reloaded: list[bool] = []
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(
+            last_segment=ShadowSegment("bergune", "bergune", 1)
+        ),
+        processor=SimpleNamespace(
+            spoken_forms=SimpleNamespace(
+                add=lambda _h, _w: True, last_recorded=("bergune", "berghine")
+            ),
+            rule_engine=SimpleNamespace(
+                learn_word_mapping=lambda h, w: learned.append((h, w)) or True
+            ),
+        ),
+        arbitrator=SimpleNamespace(reload=lambda: reloaded.append(True)),
+        hud=SimpleNamespace(set_transcript=lambda *_a: None),
+        injection_logger=SimpleNamespace(log_action=lambda *_a, **_k: None),
+    )
+    PhenixVoiceController.add_spoken_form_from_correction(ctrl, "berghine")
+    assert learned == [("bergune", "berghine")]
+    assert reloaded == [True]

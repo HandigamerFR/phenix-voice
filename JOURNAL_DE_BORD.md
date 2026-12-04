@@ -4,6 +4,12 @@
 
 ---
 
+### 29. Issues bug #13 et #5 fermées (04/12)
+
+- **#13** : `ShadowBuffer` protégé par un `RLock` sur 11 méthodes partagées (injections, corrections, lecture du contexte) ; test de 60 injections concurrentes sans perte.
+- **#5** : `learn_word_mapping()` appelé depuis « + Forme orale » et arbitre rechargé — les règles mot-à-mot ne sont plus figées.
+- Banc : `tools/prepare_bench_cases.py` extrait 8 cas récents (WAV + texte accepté) depuis `session_trace.jsonl`.
+
 ### 28. Suite complète de jalon et nettoyage du prompt de reprise (04/12)
 
 - Suite complète : **240 passed, 0 failed** ; ruff 0 erreur. Issues #23 à #27 livrées ; #23 reste ouverte pour le bench terrain décidant du beam par défaut.
