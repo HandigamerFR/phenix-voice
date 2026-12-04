@@ -8,7 +8,7 @@
 
 - **#20** : mode privé `PHENIX_PRIVATE=1` (erreurs seulement, ni texte ni WAV), purge `tools/purge_logs.py`, README : contenu des journaux et procédure.
 - **#21** : `tools/bench_hw.py` produit `logs/bench_hw.json` + `.md` (médiane 346,8 ms, p90 347,1 ms sur 4 segments), tableau de configurations honnête (« non vérifié » partout sauf la machine testée).
-- Suite complète de jalon en cours ; ruff 0 erreur. Issues ouvertes : 5.
+- Suite complète de jalon : **254 passed, 0 failed**, ruff 0 erreur. Issues ouvertes : 5.
 
 ### 35. Issues #14 et #15 fermées (04/12)
 
