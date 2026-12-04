@@ -4,6 +4,12 @@
 
 ---
 
+### 44. Plausibilité branchée dans la dictée directe (05/12)
+
+- `choose_best_text()` ne remplace le texte Whisper que si une alternative dépasse le score principal d'au moins **0,05**, et jamais quand le filet DTW a déjà tranché une commande vitale.
+- Le lexique personnel, les fréquences de corrections validées, Grammalecte et le modèle bigramme sont chargés **une seule fois par souffle** et réutilisés pour le classement de la fenêtre de correction.
+- Journal `direct_rerank` (avant/après) pour mesurer l'impact au terrain. 19 tests ciblés verts, ruff 0 erreur. À valider par l'utilisateur.
+
 ### 43. À tester au terrain + faux positif signalé (05/12)
 
 - L'utilisateur confirme que « Corriger le mot X » semble fonctionner approximativement ; à affiner après son test complet (ne pas fermer d'issue avant).

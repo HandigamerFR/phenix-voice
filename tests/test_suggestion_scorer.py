@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections import Counter
 
 from phenix_voice.postprocess.suggestion_scorer import (
+    choose_best_text,
     load_choice_frequencies,
     rank_alternatives,
     score_candidate,
@@ -52,3 +53,21 @@ def test_frequences_lues_depuis_le_journal(tmp_path):
         encoding="utf-8",
     )
     assert load_choice_frequencies(log)["dictee"] == 1
+
+
+def test_dictee_directe_remplace_si_marge_suffisante():
+    base = "une phrase dicter"
+    context = "une phrase dictee"
+    chosen, changed = choose_best_text(
+        base, ["une phrase dictee"], base, context, set(), valid, Counter(), None
+    )
+    assert changed is True
+    assert chosen == "une phrase dictee"
+
+
+def test_dictee_directe_garde_le_texte_stt_sans_marge():
+    chosen, changed = choose_best_text(
+        "bonjour", ["bonjour !"], "bonjour", "", set(), valid, Counter(), None
+    )
+    assert changed is False
+    assert chosen == "bonjour"

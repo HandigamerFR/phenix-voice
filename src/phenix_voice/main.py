@@ -49,6 +49,7 @@ from phenix_voice.postprocess.suggestion_origins import (
 )
 from phenix_voice.postprocess.suggestion_metrics import exclude_seen
 from phenix_voice.postprocess.suggestion_scorer import (
+    choose_best_text,
     load_choice_frequencies,
     rank_alternatives,
 )
@@ -507,6 +508,35 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     acoustic_fp_match=fp_match,
                 )
 
+                # Chantier cœur : utiliser le score de plausibilité aussi en dictée
+                # directe, sauf quand le filet acoustique a déjà tranché une
+                # commande vitale. On ne remplace que sur marge nette.
+                personal = load_personal_vocabulary()
+                frequencies = load_choice_frequencies()
+                if fp_match is None and arbitrated.ranked_alternatives:
+                    context_text = " ".join(
+                        part
+                        for part in (prompt_ctx, target.text if target else "")
+                        if part
+                    )
+                    chosen, changed = choose_best_text(
+                        arbitrated.best_text,
+                        arbitrated.ranked_alternatives,
+                        arbitrated.best_text,
+                        context_text,
+                        personal,
+                        self.grammar_checker.is_valid,
+                        frequencies,
+                        self.language_model,
+                    )
+                    if changed:
+                        self.injection_logger.log_action(
+                            "direct_rerank",
+                            before=arbitrated.best_text,
+                            after=chosen,
+                        )
+                        arbitrated = replace(arbitrated, best_text=chosen)
+
                 if not arbitrated.best_text:
                     if not self.is_sleeping and not self.is_muted:
                         self.hud.set_state(MicState.LISTENING)
@@ -533,7 +563,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     # Issue #26 : on écarte les hypothèses contenant des mots
                     # inconnus du dictionnaire, sauf s'ils appartiennent au
                     # vocabulaire personnel. Le texte principal n'est pas touché.
-                    personal = load_personal_vocabulary()
+                    # `personal` et `frequencies` ont déjà été chargés pour le
+                    # rerank de dictée directe (une seule lecture par souffle).
                     cleaned_alts = filter_alternatives(
                         cleaned_alts,
                         self.grammar_checker.is_valid,
@@ -555,7 +586,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         context_text,
                         personal,
                         self.grammar_checker.is_valid,
-                        load_choice_frequencies(),
+                        frequencies,
                         classify_alternatives(base_text, cleaned_alts),
                         self.language_model,
                     )

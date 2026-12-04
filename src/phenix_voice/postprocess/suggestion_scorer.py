@@ -94,6 +94,36 @@ def score_candidate(
     )
 
 
+def choose_best_text(
+    text: str,
+    alternatives: list[str],
+    base: str,
+    context: str,
+    personal_words: set[str],
+    is_valid: Callable[[str], bool],
+    frequencies: Counter[str] | None = None,
+    language_model: object | None = None,
+    margin: float = 0.05,
+) -> tuple[str, bool]:
+    """Choisi une alternative en dictée directe si elle dépasse largement le texte du STT.
+
+    Sécurité : le texte principal gagne les égalités ; on ne remplace jamais
+    avec un mot inconnu du dictionnaire personnel/français.
+    """
+    candidates = [text] + [alt for alt in (alternatives or []) if alt and alt != text]
+    if len(candidates) < 2:
+        return text, False
+    scored = [
+        (score_candidate(c, base, context, personal_words, is_valid, frequencies, language_model), c)
+        for c in candidates
+    ]
+    best_score, best = max(scored, key=lambda item: item[0])
+    main_score = scored[0][0]
+    if best == text or best_score - main_score < margin:
+        return text, False
+    return best, True
+
+
 def rank_alternatives(
     alternatives: list[str],
     base: str,
