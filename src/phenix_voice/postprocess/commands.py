@@ -34,6 +34,7 @@ COMMANDS: dict[str, CommandSpec] = {
         "sélectionner", ("sélectionner", "sélectionne", "selectionner"), True, False
     ),
     "copier": CommandSpec("copier", ("copier", "copiez", "copie"), False, False),
+    "restaurer": CommandSpec("restaurer", ("restaurer", "restaure", "restaurez"), True, True),
 }
 
 

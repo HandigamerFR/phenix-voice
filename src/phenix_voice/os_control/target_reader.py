@@ -79,7 +79,7 @@ class UIAReader:
             text = str(control.GetValuePattern().Value or "")
             if text:
                 return text
-        except Exception:
+        except (AttributeError, RuntimeError):
             pass
         try:
             return str(control.GetTextPattern().DocumentRange.GetText(-1) or "")
@@ -111,7 +111,7 @@ class UIAReader:
             try:
                 if control.GetTextPattern().GetSelection():
                     caret = len(text)
-            except Exception:
+            except (AttributeError, RuntimeError):
                 pass
             window = str(getattr(control, "Name", "") or "")
             return TargetText(text=text[-400:], caret=min(caret, len(text)), window=window)

@@ -69,7 +69,8 @@ class ShadowBuffer:
         if self._action_logger:
             try:
                 self._action_logger(action, **details)
-            except Exception:
+            except (OSError, TypeError, ValueError):
+                # Le journal ne doit jamais interrompre une injection.
                 pass
 
     @property
@@ -383,7 +384,7 @@ class ShadowBuffer:
         stats["last_char_codepoint"] = f"U+{ord(last):04X}"
         try:
             stats["last_char_utf16_units"] = len(last.encode("utf-16-le")) // 2
-        except Exception:
+        except UnicodeError:
             pass
         return stats
 

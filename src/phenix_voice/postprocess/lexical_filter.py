@@ -31,7 +31,7 @@ def load_personal_vocabulary() -> set[str]:
     words = {w.casefold() for w in _TECHNICAL_WORDS}
     try:
         words.update(w.casefold() for w in SpokenFormStore().forms.values())
-    except Exception:
+    except (OSError, ValueError, TypeError):
         pass
     path = Path("user_data/learned_rules.json")
     try:
@@ -40,7 +40,7 @@ def load_personal_vocabulary() -> set[str]:
             for bucket in ("word_rules", "utterance_rules"):
                 for key, value in (data.get(bucket) or {}).items():
                     words.update({str(key).casefold(), str(value).casefold()})
-    except Exception:
+    except (OSError, ValueError, TypeError):
         pass
     return words
 

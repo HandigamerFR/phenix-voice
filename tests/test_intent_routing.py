@@ -200,9 +200,10 @@ def test_commande_parametree_dispatchee_selon_le_registre():
     ctrl.correct_target = lambda t, o: calls.append("corriger")
     ctrl.select_target = lambda t, o: calls.append("sélectionner")
     ctrl.copy_selection = lambda: calls.append("copier")
-    for name in ("corriger", "sélectionner", "copier"):
+    ctrl.restore_profile_snapshot = lambda t: calls.append("restaurer")
+    for name in ("corriger", "sélectionner", "copier", "restaurer"):
         processed = make_processed(VoiceIntentType.COMMAND)
         processed.command_name = name
         processed.target_arg = "mot"
         dispatch_intent(ctrl, processed, make_result(), None, None)
-    assert calls == ["corriger", "sélectionner", "copier"]
+    assert calls == ["corriger", "sélectionner", "copier", "restaurer"]

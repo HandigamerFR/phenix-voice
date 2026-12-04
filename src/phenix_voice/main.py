@@ -562,8 +562,10 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                             )
                             + "\n"
                         )
-                except Exception:
-                    pass
+                except (OSError, TypeError, ValueError) as exc:
+                    self.injection_logger.log_action(
+                        "dictation_log_failed", error=repr(exc)
+                    )
 
                 # Trace de session avec audio (rotation bornée) pour savoir ce qui a été réellement dit
                 seg_ts = self.trace_logger.log(
@@ -613,13 +615,17 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 )
                 try:
                     self.injection_logger.clear_segment_context()
-                except Exception:
-                    pass
+                except (OSError, RuntimeError, AttributeError) as exc:
+                    self.injection_logger.log_action(
+                        "cleanup_failed", where="clear_segment_context", error=repr(exc)
+                    )
                 try:
                     if not self.is_sleeping and not self.is_muted:
                         self.hud.set_state(MicState.LISTENING)
-                except Exception:
-                    pass
+                except (OSError, RuntimeError, AttributeError) as exc:
+                    self.injection_logger.log_action(
+                        "cleanup_failed", where="reset_hud_state", error=repr(exc)
+                    )
 
     def shutdown(self) -> None:
         """Arrête proprement les moniteurs, la capture audio, le thread STT et ferme l'application Qt."""
@@ -1126,10 +1132,15 @@ def _cmd_copier(ctrl: Any, _processed: Any) -> None:
     ctrl.copy_selection()
 
 
+def _cmd_restaurer(ctrl: Any, processed: Any) -> None:
+    ctrl.restore_profile_snapshot(processed.target_arg)
+
+
 _COMMAND_HANDLERS = {
     "corriger": _cmd_corriger,
     "sélectionner": _cmd_selectionner,
     "copier": _cmd_copier,
+    "restaurer": _cmd_restaurer,
 }
 
 

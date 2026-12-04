@@ -7,7 +7,7 @@ from phenix_voice.postprocess.commands import COMMANDS, match_command
 
 
 def test_registre_contient_les_trois_verbes_du_prototype():
-    assert set(COMMANDS) == {"corriger", "sélectionner", "copier"}
+    assert set(COMMANDS) == {"corriger", "sélectionner", "copier", "restaurer"}
     assert COMMANDS["corriger"].needs_target
     assert not COMMANDS["copier"].needs_target
 
@@ -31,3 +31,7 @@ def test_copier_sans_cible():
 
 def test_corriger_ca_reste_une_commande_historique():
     assert match_command("Corriger ça") is None
+
+
+def test_restaurer_le_profil():
+    assert match_command("Restaurer le profil") == ("restaurer", "le profil", 0)

@@ -1011,7 +1011,8 @@ class CalibrationStudioWindow(QWidget):
         """Arrête toute lecture en cours (best-effort, silencieux si rien ne joue)."""
         try:
             sd.stop()
-        except Exception:
+        except (OSError, RuntimeError):
+            # Arrêt best-effort : rien ne joue éventuellement.
             pass
 
     def _discard_and_retry(self) -> None:
@@ -1122,7 +1123,8 @@ class CalibrationStudioWindow(QWidget):
         if self.on_close is not None:
             try:
                 self.on_close()
-            except Exception:
+            except (OSError, RuntimeError, TypeError):
+                # La fermeture doit toujours se terminer, même si le callback échoue.
                 pass
         super().closeEvent(event)
 

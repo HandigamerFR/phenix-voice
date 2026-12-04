@@ -252,3 +252,22 @@ def test_forme_orale_apprend_aussi_la_regle_mot_a_mot():
     PhenixVoiceController.add_spoken_form_from_correction(ctrl, "berghine")
     assert learned == [("bergune", "berghine")]
     assert reloaded == [True]
+
+
+def test_restoration_du_profil_est_journalisee():
+    restored: list[str] = []
+    logs: list[tuple] = []
+    info = SimpleNamespace(name="avant_correction")
+    ctrl = SimpleNamespace(
+        snapshot_manager=SimpleNamespace(
+            list_snapshots=lambda: [info],
+            restore_snapshot=lambda name: restored.append(name) or True,
+        ),
+        hud=SimpleNamespace(set_transcript=lambda *_a: None),
+        injection_logger=SimpleNamespace(
+            log_action=lambda action, **kw: logs.append((action, kw))
+        ),
+    )
+    PhenixVoiceController.restore_profile_snapshot(ctrl, "le profil")
+    assert restored == ["avant_correction"]
+    assert logs[0][0] == "profile_restored" and logs[0][1]["ok"] is True

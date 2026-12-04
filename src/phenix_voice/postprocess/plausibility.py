@@ -122,7 +122,8 @@ class PlausibilityArbitrator:
                 self.command_confusions[_normalize(k)] = v
             for k, v in data.get("word_rules", {}).items():
                 self.word_confusions[k.lower().strip()] = v
-        except Exception:
+        except (OSError, ValueError, TypeError):
+            # Règles absentes ou corrompues : on garde l'arbitrage sans elles.
             pass
 
     def score_french_plausibility(self, text: str) -> float:

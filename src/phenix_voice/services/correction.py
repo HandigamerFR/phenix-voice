@@ -30,7 +30,8 @@ class CorrectionMixin:
             hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
             if fg and fg != hud_hwnd:
                 self._correction_target_hwnd = fg
-        except Exception:
+        except (OSError, RuntimeError, AttributeError):
+            # Le HWND peut être indisponible au moment du clic.
             pass
 
     def open_correction_for_last(self) -> None:
@@ -310,6 +311,32 @@ class CorrectionMixin:
             f"[Sélection n°{index + 1}/{len(spans)} : « {spans[index].text} »]", 0.0
         )
 
+    def restore_profile_snapshot(self, name: str) -> None:
+        """« Restaurer <nom> » : restaure un snapshot après validation vocale explicite (issue #4)."""
+        infos = self.snapshot_manager.list_snapshots()
+        if not infos:
+            self.hud.set_transcript("[Aucun snapshot de profil disponible]", 0.0)
+            return
+        wanted = (name or "").strip().casefold()
+        if wanted in {"le profil", "profil", "le dernier", "dernier", "ça"}:
+            chosen = infos[0]  # list_snapshots renvoie du plus récent au plus ancien
+        else:
+            chosen = next(
+                (info for info in infos if info.name.casefold() == wanted), None
+            )
+        if chosen is None:
+            self.hud.set_transcript(f"[Snapshot « {name} » introuvable]", 0.0)
+            self.injection_logger.log_action("profile_restore_not_found", name=name)
+            return
+        ok = self.snapshot_manager.restore_snapshot(chosen.name)
+        self.injection_logger.log_action(
+            "profile_restored", name=chosen.name, ok=ok
+        )
+        self.hud.set_transcript(
+            f"[Profil restauré depuis « {chosen.name} »]" if ok else "[Restauration échouée]",
+            0.0,
+        )
+
     def copy_selection(self) -> None:
         """« Copier » : met le texte sélectionné dans le presse-papier via le thread GUI."""
         text = self.target_reader.selected_text()
@@ -478,5 +505,6 @@ class CorrectionMixin:
                     )
                     + "\n"
                 )
-        except Exception:
+        except (OSError, TypeError, ValueError):
+            # L'apprentissage ne doit jamais casser la correction.
             pass

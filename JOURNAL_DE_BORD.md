@@ -4,6 +4,12 @@
 
 ---
 
+### 34. Issues #4 et #16 fermées, suite complète 245 verts (04/12)
+
+- **#4** : commande « Restaurer <nom> » / « Restaurer le profil » dans le registre ; `restore_profile_snapshot()` utilise `list_snapshots`/`restore_snapshot`, journalise `profile_restored` — validation vocale explicite.
+- **#16** : tous les `except Exception: pass` silencieux remplacés par des exceptions typées avec commentaire ou journalisation (`cleanup_failed`, `dictation_log_failed`).
+- Suite complète de jalon : **245 passed, 0 failed**, ruff 0 erreur. Issues ouvertes : 9.
+
 ### 33. Fermeture des issues #6 et #7 (04/12)
 
 - **#6** : `encoder_ms`/`decoder_ms`/`beam_ms`/`bucket`/`provider` désormais journalisés dans `dictation_debug.jsonl` ; champ mort `ProcessedUtterance.raw_text` et ses 24 écritures supprimés ; paquet `storage/` fantôme supprimé.

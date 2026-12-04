@@ -227,9 +227,10 @@ class SessionTraceLogger:
             for p in files[: max(0, excess)]:
                 try:
                     p.unlink()
-                except Exception:
+                except OSError:
+                    # Un fichier déjà supprimé ne doit pas interrompre la rotation.
                     pass
-        except Exception:
+        except OSError:
             pass
 
 
@@ -314,5 +315,6 @@ class InjectionTraceLogger:
                     record[k] = v
             with open(self.log_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except Exception:
+        except (OSError, TypeError, ValueError):
+            # Journaliser ne doit jamais interrompre la dictée.
             pass

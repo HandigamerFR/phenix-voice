@@ -55,7 +55,8 @@ class GlobalInputMonitor:
         if self.on_debug is not None:
             try:
                 self.on_debug(event, **details)
-            except Exception:
+            except (OSError, TypeError, RuntimeError):
+                # Le diagnostic ne doit jamais faire tomber le hook clavier.
                 pass
 
     def _on_key_press(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
