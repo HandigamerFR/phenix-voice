@@ -105,6 +105,7 @@ class CorrectionMixin:
         self.hud.set_transcript(
             new_text, 0.0, f"[Correction grammaticale — {len(old)} souffle(s) remplacé(s)]"
         )
+        self._observe_validated(new_text)
         if seg is not None:
             self._pending_correction_text = ""
         # La phrase a changé : on recalcule les suggestions grammaticales sur
@@ -227,12 +228,19 @@ class CorrectionMixin:
             if self._spelling_mode:
                 self.hud.set_spelling_text(self._pending_correction_text)
 
+    def _observe_validated(self, text: str) -> None:
+        """Le modèle local n'apprend QUE sur une phrase validée explicitement."""
+        model = getattr(self, "language_model", None)
+        if model is not None and text.strip():
+            model.observe(text)
+
     def apply_manual_correction(self, new_text: str) -> None:
         """Applique la correction saisie manuellement dans le champ du volet de correction."""
         cleaned = new_text.strip()
         if cleaned:
             self._pending_correction_text = cleaned
             self._perform_replacement(cleaned, learn=self._learn_on_correction)
+            self._observe_validated(cleaned)
             self._refresh_correction_after_apply()
 
     def apply_pending_correction(self) -> None:
@@ -246,6 +254,7 @@ class CorrectionMixin:
             text = last.injected_text.strip() if last else ""
         if text:
             self._perform_replacement(text, learn=self._learn_on_correction)
+            self._observe_validated(text)
             self._refresh_correction_after_apply()
 
     def enter_spelling_mode(self) -> None:

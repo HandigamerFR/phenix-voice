@@ -35,6 +35,10 @@ from phenix_voice.postprocess.coherence import (
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
+from phenix_voice.postprocess.language_model import (
+    LocalLanguageModel,
+    validated_sentences,
+)
 from phenix_voice.postprocess.lexical_filter import (
     filter_alternatives,
     load_personal_vocabulary,
@@ -193,6 +197,9 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._last_target_text = ""  # cache UIA du dernier souffle (une seule lecture par segment)
         # Contrôle grammatical inter-souffles : optionnel, jamais automatique (issue #23).
         self.grammar_checker = build_grammar_checker()
+        # Modèle de langue local : base générale + affinage sur corrections validées.
+        self.language_model = LocalLanguageModel()
+        self.language_model.seed(validated_sentences())
         self.processor = HybridPunctuationProcessor(enable_strict_dictionary=strict_dictionary)
         self.protector = AcousticCommandProtector()
         self.engine: WhisperDirectMLEngine | None = None
@@ -550,6 +557,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         self.grammar_checker.is_valid,
                         load_choice_frequencies(),
                         classify_alternatives(base_text, cleaned_alts),
+                        self.language_model,
                     )
                     if retrying:
                         cleaned_alts = exclude_seen(cleaned_alts, self._seen_alternatives)

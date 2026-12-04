@@ -4,6 +4,13 @@
 
 ---
 
+### 42. Chantier cœur : score contextuel + modèle local qui s'affine (04/12 soir)
+
+- `postprocess/suggestion_scorer.py` : score = 0,25 validité dictionnaire + 0,25 recouvrement avec le texte cible lu par UIA + 0,20 proximité avec le souffle + 0,10 fréquence des corrections validées + 0,20 modèle de langue local ; pénalité 0,12 sur les combinaisons.
+- `postprocess/language_model.py` : bigrammes locaux dans `user_data/language_model.json`, initialisés depuis `corrections_log.jsonl` + `replace_last_inject`, puis **uniquement** mis à jour sur validation explicite (`_observe_validated`). Jamais entraîné sur le brut du STT (les fautes laissées dans le fichier de test ne deviennent pas la vérité).
+- UI : grille 3×3 remplacée par une liste pleine largeur (retour « choix débordent »).
+- 26 tests ciblés verts, ruff 0 erreur. À valider au terrain avant toute fermeture.
+
 ### 41. Homophonie « ça » / « chat » (04/12 soir)
 
 - Logs 23:19:56 : le STT a entendu « corriger ça », pas « corriger chat ». Nouvelle forme explicite **« Corriger le mot X »** qui lève l'ambiguïté ; « Corriger ça » reste la correction du dernier souffle.

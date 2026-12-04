@@ -68,6 +68,7 @@ def score_candidate(
     personal_words: set[str],
     is_valid: Callable[[str], bool],
     frequencies: Counter[str] | None = None,
+    language_model: object | None = None,
 ) -> float:
     """Score dans [0,1] : pertinence d'une suggestion pour le souffle en cours."""
     words = _words(alternative)
@@ -83,7 +84,14 @@ def score_candidate(
     longest = max(len(alternative), len(base), 1)
     edit = 1.0 - min(1.0, _edit_distance(alternative, base) / longest)
     learned = sum(min(1.0, freq[_key(w)] / 3.0) for w in words) / len(words)
-    return 0.30 * valid_ratio + 0.30 * overlap + 0.25 * edit + 0.15 * learned
+    lm_score = language_model.score(alternative) if language_model is not None else 0.5
+    return (
+        0.25 * valid_ratio
+        + 0.25 * overlap
+        + 0.20 * edit
+        + 0.10 * learned
+        + 0.20 * lm_score
+    )
 
 
 def rank_alternatives(
@@ -94,13 +102,14 @@ def rank_alternatives(
     is_valid: Callable[[str], bool],
     frequencies: Counter[str] | None = None,
     origins: list[str] | None = None,
+    language_model: object | None = None,
 ) -> list[str]:
     """Trie les suggestions par score décroissant, combinaisons reléguées en fin."""
     penalty = {"stt-combo": 0.12}
     keys = origins or [""] * len(alternatives)
     scored = [
         (
-            score_candidate(alt, base, context, personal_words, is_valid, frequencies)
+            score_candidate(alt, base, context, personal_words, is_valid, frequencies, language_model)
             - penalty.get(origin, 0.0),
             index,
             alt,
