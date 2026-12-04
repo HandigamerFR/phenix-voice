@@ -34,10 +34,10 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
 - `docs/CAHIER_DES_CHARGES.md` : spécifications fonctionnelles détaillées.
 - `docs/ARCHITECTURE.md` : pipeline en 4 étages, stack multi-GPU, section « Portage » (§3.4).
 - `JOURNAL_DE_BORD.md` : historique complet des sessions (dernière entrée + annexe A).
-- `CONTRIBUTING.md`, `AGENTS.md` et les issues GitHub `HandigamerFR/phenix-voice` (**5 ouvertes**) : chantiers et règles de contribution.
+- `CONTRIBUTING.md`, `AGENTS.md` et les issues GitHub `HandigamerFR/phenix-voice` (**2 ouvertes**) : chantiers et règles de contribution.
 
 ### 4. État Actuel & Prochaines Étapes
-- **État** : dépôt public GPLv3 ; dictée + commandes + épellation + correction anti-dérive fonctionnelles et validées au terrain. Pipeline Whisper ONNX/DirectML, LoRA local entraîné et exporté, UI Automation pour la lecture du document cible, contrôleur découpé en services, `ShadowBuffer` verrouillé (thread-safety), règles mot-à-mot actives. **Suite complète : 254 passed, 0 failed** ; ruff 0 erreur. Dernier commit sur `main`.
+- **État** : dépôt public GPLv3 ; dictée + commandes + épellation + correction anti-dérive fonctionnelles et validées au terrain. Pipeline Whisper ONNX/DirectML, LoRA local entraîné et exporté, UI Automation pour la lecture du document cible, contrôleur découpé en services, `ShadowBuffer` verrouillé (thread-safety), règles mot-à-mot actives. **Suite complète : 258 passed, 0 failed** ; ruff 0 erreur. Dernier commit sur `main`.
 - **Prochaines étapes** : (1) issue **#23** — lancer `tools/prepare_bench_cases.py` puis `tools/bench_suggestions.py --beam` sur les cas extraits pour décider d'activer `PHENIX_BEAM=1` par défaut ; (2) Issue **#15** — tests manquants ; (3) dette technique restante (#1, #3-#17, #19/#22 portage Linux/macOS non prioritaire) ; (4) roadmap : exigence 2 (enregistrer la reformulation depuis « Corriger ça »), étapes 2 à 4.
 - **Pièges** : ne jamais définir `PHENIX_INJECTION_PATH` en permanence (diagnostic seulement) ; `tools/injection_bench.py` ferme les applications de test en début/fin de série ; tests ciblés à chaque modification, suite complète seulement aux jalons.
 

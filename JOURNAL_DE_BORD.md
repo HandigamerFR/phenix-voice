@@ -4,6 +4,13 @@
 
 ---
 
+### 37. Dernières issues techniques fermées (04/12)
+
+- **#10** : `dictation_debug.jsonl` supprimé ; `session_trace.jsonl` est l'unique source (latence et alternatives incluses).
+- **#11** : `AsyncWriter` (file + thread dédié, handles réutilisés) pour `SessionTraceLogger` et `InjectionTraceLogger` ; purge WAV périodique (compteur en mémoire).
+- **#12** : `profile_executor` mono-thread : snapshot `avant_correction` puis sauvegarde de la règle, ordre garanti sans gel du GUI ; fermeture propre des writers/executor dans `shutdown()`.
+- Suite complète : **258 passed, 0 failed**, ruff 0 erreur. Issues ouvertes : 2 (portage uniquement).
+
 ### 36. Issues #20 et #21 fermées (04/12)
 
 - **#20** : mode privé `PHENIX_PRIVATE=1` (erreurs seulement, ni texte ni WAV), purge `tools/purge_logs.py`, README : contenu des journaux et procédure.

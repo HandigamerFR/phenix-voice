@@ -406,11 +406,18 @@ class CorrectionMixin:
         elif textual:
             mode_tag = "🛡️ Corrigé SANS apprendre (règle texte)"
         elif old_seg is not None and learn and old_seg.audio_pcm is not None:
-            # Snapshot de sécurité avant d'apprendre une correction (anti-dérive / rollback)
-            self.snapshot_manager.create_snapshot("avant_correction")
-            self._save_learned_correction_sample(
-                old_seg.audio_pcm, old_seg.raw_text, new_text, kind="acoustic"
-            )
+            # Snapshot PUIS sauvegarde dans le même thread (ordre garanti),
+            # sans bloquer le thread GUI (issue #12).
+            executor = getattr(self, "profile_executor", None)
+            if executor is not None:
+                executor.submit(
+                    self._snapshot_then_save,
+                    old_seg.audio_pcm,
+                    old_seg.raw_text,
+                    new_text,
+                )
+            else:
+                self._snapshot_then_save(old_seg.audio_pcm, old_seg.raw_text, new_text)
             mode_tag = "🧠 Corrigé & Appris pour LoRA"
         else:
             mode_tag = "🛡️ Corrigé SANS apprendre (Audio écarté)"
@@ -463,6 +470,13 @@ class CorrectionMixin:
             # La fenêtre d'épellation ouverte DEPUIS la correction perd son contexte : on la ferme aussi.
             if self._spelling_from_correction:
                 self._exit_spelling_mode()
+
+    def _snapshot_then_save(self, audio_pcm, heard_text: str, corrected_text: str) -> None:
+        """Snapshots AVANT l'apprentissage : ordre anti-dérive, exécuté hors thread GUI."""
+        self.snapshot_manager.create_snapshot("avant_correction")
+        self._save_learned_correction_sample(
+            audio_pcm, heard_text, corrected_text, kind="acoustic"
+        )
 
     def _save_learned_correction_sample(
         self,

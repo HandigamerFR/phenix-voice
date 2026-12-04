@@ -5,9 +5,8 @@ Correction Anti-Dérive & Contrôle Micro 3 États sans conflit avec Dragon).
 from __future__ import annotations
 
 import argparse
-import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from pathlib import Path
 import queue
 import sys
 import threading
@@ -17,7 +16,6 @@ from typing import Any
 import numpy as np
 from PySide6.QtWidgets import QApplication
 
-from phenix_voice.profile.log_policy import should_log_segment
 from phenix_voice.profile.snapshot import (
     InjectionTraceLogger,
     ProfileSnapshotManager,
@@ -135,39 +133,6 @@ def acoustic_match_for_mode(protector: Any, segment: np.ndarray, spelling_mode: 
     return None if spelling_mode else protector.match_command(segment)
 
 
-def _write_dictation_debug(result: Any, arbitrated: Any, processed: Any, logger: Any) -> None:
-    """Écrit le journal de debug ; appelé uniquement hors mode privé (issue #20)."""
-    try:
-        log_dir = Path("logs")
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with open(log_dir / "dictation_debug.jsonl", "a", encoding="utf-8") as lf:
-            lf.write(
-                json.dumps(
-                    {
-                        "ts": time.strftime("%H:%M:%S"),
-                        "dur_s": round(result.audio_duration_s, 2),
-                        "ms": round(result.total_ms, 0),
-                        "enc_ms": round(result.encoder_ms, 0),
-                        "dec_ms": round(result.decoder_ms, 0),
-                        "beam_ms": round(result.beam_ms, 0),
-                        "bucket": result.bucket_frames,
-                        "provider": result.provider,
-                        "raw_stt": result.text,
-                        "arbitrated": arbitrated.best_text,
-                        "plaus": round(arbitrated.plausibility_score, 2),
-                        "conf": round(result.confidence, 2),
-                        "intent": processed.intent.value,
-                        "injected": processed.text_to_inject,
-                        "alts": arbitrated.ranked_alternatives[:9],
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
-    except (OSError, TypeError, ValueError) as exc:
-        logger.log_action("dictation_log_failed", error=repr(exc))
-
-
 class PhenixVoiceController(CorrectionMixin, MicStateMixin):
     """Orchestrateur temps réel :
     Capture Micro -> Silero VAD -> Whisper GPU AMD -> Arbitre de Plausibilité -> Shadow Buffer & HUD.
@@ -210,6 +175,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self.trace_logger = SessionTraceLogger()
         self.injection_logger = InjectionTraceLogger(session_id=self._session_id)
         self.snapshot_manager = ProfileSnapshotManager()
+        # Un seul thread pour le profil : snapshot puis sauvegarde, dans cet ordre
+        # (garde-fou anti-dérive), sans geler le thread GUI (issue #12).
+        self.profile_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="PhenixProfile"
+        )
 
         self.shadow_buffer = ShadowBuffer(action_logger=self.injection_logger.log_action)
         self.arbitrator = PlausibilityArbitrator(enable_strict_dictionary=strict_dictionary)
@@ -566,10 +536,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     self._seen_alternatives.update(cleaned_alts)
                     arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
 
-                if should_log_segment():
-                    _write_dictation_debug(
-                        result, arbitrated, processed, self.injection_logger
-                    )
+                # Issue #10 : une seule source de vérité, `logs/session_trace.jsonl`
+                # (écrit par `trace_logger`, avec latence et alternatives).
 
                 # Trace de session avec audio (rotation bornée) pour savoir ce qui a été réellement dit
                 seg_ts = self.trace_logger.log(
@@ -649,6 +617,10 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             pass
         self.input_monitor.stop()
         self.capture.stop()
+        # Vide les writers asynchrones avant de quitter (issues #11/#12).
+        self.trace_logger.close()
+        self.injection_logger.close()
+        self.profile_executor.shutdown(wait=True)
         self.hud.close()
         app = QApplication.instance()
         if app is not None:
