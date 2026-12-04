@@ -25,11 +25,9 @@ des derniers segments injectés (`scratch_last`).
 
 from __future__ import annotations
 
-from collections import deque
 import ctypes
 from ctypes import wintypes
 import os
-import time
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -309,80 +307,3 @@ def send_backspaces_via_messages(count: int, target_hwnd: int) -> dict:
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "reason": f"send_failed:{exc}", "message_count": sent}
     return {"ok": True, "focus_hwnd": focus, "message_count": sent}
-
-
-class DirectTextInjector:
-    """Injecte directement le texte dicté dans 100 % des fenêtres Windows (Zéro Boîte de Dictée)
-    et conserve l'historique des derniers segments injectés pour permettre l'annulation sur place.
-    """
-
-    def __init__(self, max_history: int = 20) -> None:
-        """Prépare la pile d'annulation (derniers segments injectés, `max_history` max)."""
-        # Pile des derniers segments injectés (nombre de pressions Backspace nécessaires pour effacer)
-        self._history_lengths: deque[int] = deque(maxlen=max_history)
-        self._history_texts: deque[str] = deque(maxlen=max_history)
-
-    @property
-    def last_injected_text(self) -> str:
-        """Texte du dernier segment injecté ("" si l'historique est vide)."""
-        return self._history_texts[-1] if self._history_texts else ""
-
-    def inject_text(self, text: str) -> int:
-        """Écrit `text` directement à la position du curseur de la fenêtre active.
-
-        Retour : nombre de Backspace nécessaires pour effacer ce segment
-        (mémorisé pour `scratch_last`).
-        """
-        if not text:
-            return 0
-
-        events: list[INPUT] = []
-        backspace_count = 0
-
-        for ch in text:
-            if ch == "\r":
-                continue
-            if ch == "\n":
-                events.extend(_make_vk_events(VK_RETURN))
-                backspace_count += 1
-            else:
-                # Encodage UTF-16LE (supporte accents français, symboles et emojis)
-                raw = ch.encode("utf-16-le")
-                for i in range(0, len(raw), 2):
-                    code_unit = int.from_bytes(raw[i : i + 2], byteorder="little")
-                    events.extend(_make_unicode_events(code_unit))
-                backspace_count += 1
-
-        # Envoi par lots de 64 événements pour éviter toute saturation du tampon d'entrée d'Electron/Chrome
-        total_sent = 0
-        batch_size = 64
-        for idx in range(0, len(events), batch_size):
-            batch = events[idx : idx + batch_size]
-            total_sent += _send_inputs(batch)
-            if idx + batch_size < len(events):
-                time.sleep(0.002)
-
-        self._history_lengths.append(backspace_count)
-        self._history_texts.append(text)
-        return backspace_count
-
-    def scratch_last(self) -> bool:
-        """Efface immédiatement le dernier souffle dicté dans la fenêtre active via VK_BACK."""
-        if not self._history_lengths:
-            return False
-        count = self._history_lengths.pop()
-        if self._history_texts:
-            self._history_texts.pop()
-        if count <= 0:
-            return False
-
-        events: list[INPUT] = []
-        for _ in range(count):
-            events.extend(_make_vk_events(VK_BACK))
-
-        batch_size = 64
-        for idx in range(0, len(events), batch_size):
-            _send_inputs(events[idx : idx + batch_size])
-            if idx + batch_size < len(events):
-                time.sleep(0.002)
-        return True

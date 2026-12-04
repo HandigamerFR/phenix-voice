@@ -4,6 +4,13 @@
 
 ---
 
+### 31. Fermeture d'issues déjà traitées (04/12)
+
+- **#1** chaîne qualité : CI GitHub Actions, ruff, templates PR/ISSUE en place depuis `ab6355a` + `722d694`.
+- **#23** qualité des suggestions : sous-tâches (a)-(f) livrées ; bench décide de garder le beam désactivé par défaut (`logs\bench_suggestions.json`).
+- **#3** classe morte `DirectTextInjector` supprimée de `os_control/injector.py` (imports morts retirés).
+- 18 tests ciblés verts, ruff 0 erreur. Issues ouvertes : 16.
+
 ### 30. Bench terrain du beam search (04/12)
 
 - 8 cas extraits de `session_trace.jsonl` et joués avec `tools/bench_suggestions.py --beam` : rapport `logs\bench_suggestions.json`.
