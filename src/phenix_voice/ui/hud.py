@@ -21,7 +21,6 @@ from PySide6.QtGui import QFont, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -276,19 +275,20 @@ class CorrectionWindow(QWidget):
         header.addWidget(self.close_btn)
         outer.addLayout(header)
 
-        # Ligne 2 : grille de jusqu'à 9 alternatives (voix « Choisir un…neuf » ou clic)
-        self.alt_grid = QGridLayout()
-        self.alt_grid.setSpacing(8)
+        # Ligne 2 : liste pleine largeur de jusqu'à 9 alternatives (retour 04/12
+        # : la grille 3×3 coupait les libellés). Voix « Choisir un…neuf » ou clic.
+        self.alt_list = QVBoxLayout()
+        self.alt_list.setSpacing(4)
         self.alt_buttons: list[QPushButton] = []
         for idx in range(9):
             btn = QPushButton("---")
             btn.setObjectName("altBtn")
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            btn.setMinimumHeight(32)
+            btn.setMinimumHeight(28)
             btn.clicked.connect(lambda _=False, i=idx + 1: self.on_select_alternative(i))
-            self.alt_grid.addWidget(btn, idx // 3, idx % 3)
+            self.alt_list.addWidget(btn)
             self.alt_buttons.append(btn)
-        outer.addLayout(self.alt_grid)
+        outer.addLayout(self.alt_list)
 
         # Ligne 2bis : signal explicite du nombre de choix réellement trouvés
         # (exigé : si le système ne trouve pas neuf alternatives, il doit le dire).

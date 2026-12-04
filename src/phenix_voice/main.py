@@ -44,6 +44,10 @@ from phenix_voice.postprocess.suggestion_origins import (
     sort_by_origin,
 )
 from phenix_voice.postprocess.suggestion_metrics import exclude_seen
+from phenix_voice.postprocess.suggestion_scorer import (
+    load_choice_frequencies,
+    rank_alternatives,
+)
 from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     SpellingCasingState,
@@ -522,15 +526,30 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     # Issue #26 : on écarte les hypothèses contenant des mots
                     # inconnus du dictionnaire, sauf s'ils appartiennent au
                     # vocabulaire personnel. Le texte principal n'est pas touché.
+                    personal = load_personal_vocabulary()
                     cleaned_alts = filter_alternatives(
                         cleaned_alts,
                         self.grammar_checker.is_valid,
-                        load_personal_vocabulary(),
+                        personal,
                     )
+                    base_text = processed.text_to_inject or arbitrated.best_text
                     # Issue #23-b : les combinaisons de deux substitutions (bruit
                     # probable) passent APRÈS les hypothèses à une position.
-                    cleaned_alts = sort_by_origin(
-                        processed.text_to_inject or arbitrated.best_text, cleaned_alts
+                    cleaned_alts = sort_by_origin(base_text, cleaned_alts)
+                    # Chantier cœur : score de pertinence utilisant le texte
+                    # réel du document cible, le lexique personnel et les
+                    # corrections que l'utilisateur a validées.
+                    context_text = " ".join(
+                        part for part in (prompt_ctx, target.text if target else "") if part
+                    )
+                    cleaned_alts = rank_alternatives(
+                        cleaned_alts,
+                        base_text,
+                        context_text,
+                        personal,
+                        self.grammar_checker.is_valid,
+                        load_choice_frequencies(),
+                        classify_alternatives(base_text, cleaned_alts),
                     )
                     if retrying:
                         cleaned_alts = exclude_seen(cleaned_alts, self._seen_alternatives)
