@@ -4,6 +4,12 @@
 
 ---
 
+### 39. Retour terrain 04/12 soir — « Corriger X » et grammaire (à re-tester)
+
+- « Texte introuvable » : le lecteur UIA ne renvoie rien (aucun `target_text_read` dans les logs). Repli ajouté : chercher X dans le texte du ShadowBuffer (phrase en cours), retrouver les souffles chevauchés et réécrire la phrase sur validation.
+- Correction grammaticale : les boutons sont désactivés tant que la saisie manuelle dans le champ n'est pas validée, pour ne plus écraser le dernier souffle corrigé.
+- 48 tests ciblés verts, ruff 0 erreur. **Non fermé** : à valider au terrain avant de clore toute issue.
+
 ### 38. Correctifs terrain « Corriger X » et focus (04/12 soir)
 
 - `focus_restore_failed` à 3 reprises alors que le focus était peut-être accordé : comparaison de `HWND` ctypes par **identité** → `_handle_value()` compare les valeurs numériques.

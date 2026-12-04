@@ -271,3 +271,44 @@ def test_restoration_du_profil_est_journalisee():
     PhenixVoiceController.restore_profile_snapshot(ctrl, "le profil")
     assert restored == ["avant_correction"]
     assert logs[0][0] == "profile_restored" and logs[0][1]["ok"] is True
+
+
+def test_corriger_x_replie_sur_le_texte_dicté():
+    shown: list[tuple] = []
+    ctrl = SimpleNamespace(
+        target_reader=SimpleNamespace(find=lambda _t: [], target_hwnd=0),
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: (
+                "Je vais tester",
+                [SimpleNamespace(injected_text="Je vais "), SimpleNamespace(injected_text="tester")],
+            )
+        ),
+        _learn_on_correction=True,
+        hud=SimpleNamespace(
+            show_correction_panel=lambda *a, **k: shown.append(a),
+            set_transcript=lambda *_a: None,
+        ),
+        injection_logger=SimpleNamespace(log_action=lambda *_a, **_k: None),
+    )
+    ctrl._bind_reader_target = lambda: None
+    PhenixVoiceController.correct_target(ctrl, "tester", 0)
+    assert shown and shown[0][0] == "tester"
+    assert ctrl._shadow_correction[0] == 1
+
+
+def test_boutons_grammaire_desactives_tant_que_la_saisie_n_est_pas_validee():
+    enabled: list[bool] = []
+    ctrl = SimpleNamespace(
+        _correction_open=True,
+        _spelling_mode=False,
+        _pending_correction_text="",
+        shadow_buffer=SimpleNamespace(
+            last_segment=SimpleNamespace(injected_text="texte initial")
+        ),
+        hud=SimpleNamespace(
+            set_grammar_enabled=enabled.append,
+            set_spelling_text=lambda *_a: None,
+        ),
+    )
+    PhenixVoiceController.set_pending_correction_text(ctrl, "texte corrige")
+    assert enabled == [False]

@@ -180,6 +180,9 @@ class _FakeHUD:
     def show_spelling_window(self, prefill: str, from_correction: bool) -> None:
         self.showed.append((prefill, from_correction))
 
+    def set_grammar_enabled(self, enabled: bool) -> None:
+        self.grammar_enabled = enabled
+
 
 def test_manual_trailing_space_survives_the_next_breath() -> None:
     fake = SimpleNamespace(
@@ -204,6 +207,7 @@ def test_manual_space_in_the_correction_field_is_not_stripped() -> None:
         _correction_open=True,
         _spelling_mode=True,
         _pending_correction_text="",
+        shadow_buffer=SimpleNamespace(last_segment=None),
         hud=_FakeHUD(),
     )
     PhenixVoiceController.set_pending_correction_text(fake, "mot ")

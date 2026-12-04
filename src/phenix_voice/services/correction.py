@@ -216,6 +216,13 @@ class CorrectionMixin:
             # survivre aux resynchronisations suivantes (seuls les retours à la
             # ligne résiduels sont rognés — le champ est monoligne).
             self._pending_correction_text = new_text.strip("\r\n")
+            # Tant que la saisie n'est pas validée, les boutons grammaticaux
+            # travailleraient sur les anciens segments et écraseraient la saisie.
+            last = self.shadow_buffer.last_segment
+            dirty = last is not None and (
+                self._pending_correction_text.strip() != last.injected_text.strip()
+            )
+            self.hud.set_grammar_enabled(not dirty)
             # Synchroniser le miroir de la fenêtre d'épellation ouverte depuis la correction
             if self._spelling_mode:
                 self.hud.set_spelling_text(self._pending_correction_text)
@@ -361,7 +368,42 @@ class CorrectionMixin:
         self._bind_reader_target()
         spans = self.target_reader.find(target)
         if not spans:
-            self.hud.set_transcript(f"[Texte « {target} » introuvable dans la fenêtre cible]", 0.0)
+            # Repli terrain 04/12 : la lecture UIA du document est souvent vide ;
+            # X désigne alors un texte déjà dicté, présent dans le ShadowBuffer.
+            context, segments = self.shadow_buffer.current_sentence()
+            needle = target.strip().casefold()
+            haystack = context.casefold()
+            start = -1
+            for _ in range(max(1, occurrence or 1)):
+                start = haystack.find(needle, start + 1)
+                if start < 0:
+                    break
+            if start >= 0:
+                end = start + len(needle)
+                cursor = 0
+                count = 0
+                for seg in segments:
+                    length = len(seg.injected_text)
+                    if cursor < end and cursor + length > start:
+                        count += 1
+                    cursor += length
+                self._shadow_correction = (count, context, target)
+                self._correction_open = True
+                self._pending_correction_text = context[start:end]
+                self.hud.show_correction_panel(
+                    context[start:end], [], learn_enabled=self._learn_on_correction
+                )
+                self.injection_logger.log_action(
+                    "correction_target_found",
+                    target=target,
+                    count=count,
+                    source="shadow",
+                )
+                self.hud.set_transcript(
+                    f"[Trouvé dans le texte dicté — {count} souffle(s)]", 0.0
+                )
+                return
+            self.hud.set_transcript(f"[Texte « {target} » introuvable]", 0.0)
             self.injection_logger.log_action("correction_target_not_found", target=target)
             return
         index = max(0, min(occurrence or 1, len(spans)) - 1)
@@ -382,6 +424,18 @@ class CorrectionMixin:
 
     def _perform_replacement(self, new_text: str, learn: bool) -> None:
         """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
+        shadow = getattr(self, "_shadow_correction", None)
+        if shadow is not None:
+            count, context, old_target = shadow
+            corrected = context.replace(old_target, new_text, 1)
+            self.shadow_buffer.replace_last_n(corrected, count, discard_audio=False)
+            self._shadow_correction = None
+            self.injection_logger.log_action(
+                "shadow_correction_applied", count=count, text=new_text
+            )
+            self._close_correction_bar()
+            self.hud.set_transcript(new_text, 0.0, "[Correction appliquée au texte dicté]")
+            return
         span = getattr(self, "_uia_correction_span", None)
         if span is not None:
             # Correction d'une plage arbitraire du document (issue #25) : on ne
@@ -476,6 +530,7 @@ class CorrectionMixin:
             self._correction_open = False
             self._pending_correction_text = ""
             self._uia_correction_span = None
+            self._shadow_correction = None
             self.hud.hide_correction_panel()
             # La fenêtre d'épellation ouverte DEPUIS la correction perd son contexte : on la ferme aussi.
             if self._spelling_from_correction:

@@ -345,6 +345,11 @@ class CorrectionWindow(QWidget):
 
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
+    def set_grammar_enabled(self, enabled: bool) -> None:
+        """Active/désactive les boutons grammaticaux (saisie manuelle non validée)."""
+        for button in self.grammar_buttons:
+            button.setEnabled(bool(enabled))
+
     def open_panel(
         self,
         target_text: str,
@@ -1187,6 +1192,10 @@ class PhenixHUD(QWidget):
     def hide_correction_panel(self) -> None:
         """Demande la fermeture de la fenêtre de correction séparée (thread-safe)."""
         self.signals.correction_closed.emit()
+
+    def set_grammar_enabled(self, enabled: bool) -> None:
+        """Délègue l'activation des boutons grammaticaux à la fenêtre de correction."""
+        self.correction_window.set_grammar_enabled(enabled)
 
     def set_correction_edit_text(self, text: str, cursor: int | None = None) -> None:
         """Met à jour le champ de correction avec une proposition dictée (sans l'appliquer).
