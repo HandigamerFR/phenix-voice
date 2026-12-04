@@ -34,7 +34,7 @@ Nous poursuivons le développement de **Phénix Voice (`phenix-voice`)**, un log
 - `docs/CAHIER_DES_CHARGES.md` : spécifications fonctionnelles détaillées.
 - `docs/ARCHITECTURE.md` : pipeline en 4 étages, stack multi-GPU, section « Portage » (§3.4).
 - `JOURNAL_DE_BORD.md` : historique complet des sessions (dernière entrée + annexe A).
-- `CONTRIBUTING.md`, `AGENTS.md` et les issues GitHub `HandigamerFR/phenix-voice` (**13 ouvertes**) : chantiers et règles de contribution.
+- `CONTRIBUTING.md`, `AGENTS.md` et les issues GitHub `HandigamerFR/phenix-voice` (**11 ouvertes**) : chantiers et règles de contribution.
 
 ### 4. État Actuel & Prochaines Étapes
 - **État** : dépôt public GPLv3 ; dictée + commandes + épellation + correction anti-dérive fonctionnelles et validées au terrain. Pipeline Whisper ONNX/DirectML, LoRA local entraîné et exporté, UI Automation pour la lecture du document cible, contrôleur découpé en services, `ShadowBuffer` verrouillé (thread-safety), règles mot-à-mot actives. **Suite complète : 240 passed, 0 failed** ; ruff 0 erreur. Dernier commit sur `main`.

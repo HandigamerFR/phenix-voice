@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 from phenix_voice.audio.vad import CHUNK_SAMPLES, BreathSegmenter, SileroVAD
-from phenix_voice.postprocess.rules import PhoneticRuleEngine
+from phenix_voice.postprocess.rules import PhoneticRuleEngine, normalize_key
 from phenix_voice.stt.engine import WhisperDirectMLEngine
 
 
@@ -258,15 +258,8 @@ GUIDED_MAX_ATTEMPTS = 3  # après 3 échecs : meilleur (dernier) essai + révisi
 
 
 def _normalize_for_match(text: str) -> str:
-    """Minuscules, sans accents ni ponctuation — comparable STT <-> texte cible."""
-    import unicodedata
-
-    lowered = unicodedata.normalize("NFKD", text.lower())
-    deaccented = "".join(c for c in lowered if not unicodedata.combining(c))
-    # Apostrophes supprimées (« j'ai » == « jai ») ; le reste de la ponctuation
-    # devient un espace puis les espaces doubles sont fusionnés.
-    deaccented = deaccented.replace("'", "").replace("\u2019", "")
-    return " ".join("".join(c if c.isalnum() else " " for c in deaccented).split())
+    """Comparaison Studio : déléguée à `normalize_key(strip_accents=True)` (issue #7)."""
+    return normalize_key(text, strip_accents=True)
 
 
 def text_similarity(a: str, b: str) -> float:

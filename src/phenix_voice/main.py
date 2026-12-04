@@ -543,6 +543,13 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                                     "ts": time.strftime("%H:%M:%S"),
                                     "dur_s": round(result.audio_duration_s, 2),
                                     "ms": round(result.total_ms, 0),
+                                    # Champs déjà calculés par le moteur : on les
+                                    # exploite pour le diagnostic latence (issue #6).
+                                    "enc_ms": round(result.encoder_ms, 0),
+                                    "dec_ms": round(result.decoder_ms, 0),
+                                    "beam_ms": round(result.beam_ms, 0),
+                                    "bucket": result.bucket_frames,
+                                    "provider": result.provider,
                                     "raw_stt": result.text,
                                     "arbitrated": arbitrated.best_text,
                                     "plaus": round(arbitrated.plausibility_score, 2),

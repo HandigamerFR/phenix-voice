@@ -58,7 +58,6 @@ class ProcessedUtterance:
 
     intent: VoiceIntentType
     text_to_inject: str = ""
-    raw_text: str = ""
     mapped_text: str = ""
     choice_index: int = 0
     target_arg: str = ""
@@ -922,8 +921,7 @@ class HybridPunctuationProcessor:
             return ProcessedUtterance(
                 intent=VoiceIntentType.DICTATION,
                 text_to_inject="",
-                raw_text=raw_text,
-            )
+                            )
 
         # Le dictionnaire 100 % déterministe est désactivé par défaut (l'Arbitre de Plausibilité
         # gère la désambiguïsation contextuelle en amont). Il reste activable en option.
@@ -959,64 +957,59 @@ class HybridPunctuationProcessor:
         if is_sleeping:
             if _hit(WAKE_KEYS) or any(v.endswith(w) for v in ckey for w in WAKE_KEYS):
                 return ProcessedUtterance(
-                    intent=VoiceIntentType.WAKE, raw_text=raw_text, mapped_text=mapped
+                    intent=VoiceIntentType.WAKE, mapped_text=mapped
                 )
             if _hit(MUTE_KEYS):
                 return ProcessedUtterance(
                     intent=VoiceIntentType.MUTE_MIC,
-                    raw_text=raw_text,
-                    mapped_text=mapped,
+                                        mapped_text=mapped,
                 )
             if _hit(SHOW_HELP_KEYS):
                 return ProcessedUtterance(
                     intent=VoiceIntentType.SHOW_HELP,
-                    raw_text=raw_text,
-                    mapped_text=mapped,
+                                        mapped_text=mapped,
                 )
             if _hit(SPELLING_EXIT_KEYS):
                 return ProcessedUtterance(
                     intent=VoiceIntentType.EXIT_SPELLING,
-                    raw_text=raw_text,
-                    mapped_text=mapped,
+                                        mapped_text=mapped,
                 )
             return ProcessedUtterance(
                 intent=VoiceIntentType.DICTATION,
                 text_to_inject="",
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
 
         # 3. Commandes de contrôle du micro, aide et modes
         if _hit(MUTE_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.MUTE_MIC, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.MUTE_MIC, mapped_text=mapped
             )
         if _hit(SLEEP_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.SLEEP, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.SLEEP, mapped_text=mapped
             )
         if _hit(WAKE_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.WAKE, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.WAKE, mapped_text=mapped
             )
         if _hit(SHOW_HELP_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.SHOW_HELP, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.SHOW_HELP, mapped_text=mapped
             )
         if _hit(SPELLING_EXIT_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.EXIT_SPELLING, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.EXIT_SPELLING, mapped_text=mapped
             )
         if _hit(SPELLING_ENTER_KEYS):
             return ProcessedUtterance(
-                intent=VoiceIntentType.ENTER_SPELLING, raw_text=raw_text, mapped_text=mapped
+                intent=VoiceIntentType.ENTER_SPELLING, mapped_text=mapped
             )
         recal_target = _lookup(COMMAND_RECALIBRATION_KEYS)
         if recal_target is not None:
             return ProcessedUtterance(
                 intent=VoiceIntentType.REVISE_COMMAND,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
                 target_arg=recal_target,
             )
 
@@ -1024,47 +1017,40 @@ class HybridPunctuationProcessor:
         if _hit(APPLY_CORRECTION_KEYS):
             return ProcessedUtterance(
                 intent=VoiceIntentType.APPLY_CORRECTION,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         if _hit(PRESS_ENTER_KEYS):
             # Entrée = nouvelle ligne : le souffle suivant reprend une majuscule.
             self._last_produced = "\n"
             return ProcessedUtterance(
                 intent=VoiceIntentType.PRESS_ENTER,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         if _hit(OUPS_KEYS):
             return ProcessedUtterance(
                 intent=VoiceIntentType.OUPS_NO_LEARN,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         if _hit(SCRATCH_KEYS):
             return ProcessedUtterance(
                 intent=VoiceIntentType.SCRATCH_LAST,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         if _hit(OPEN_CORRECTION_KEYS):
             return ProcessedUtterance(
                 intent=VoiceIntentType.OPEN_CORRECTION,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         if _hit(OPEN_STUDIO_KEYS):
             return ProcessedUtterance(
                 intent=VoiceIntentType.OPEN_STUDIO,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
             )
         choice = _lookup(CHOOSE_KEYS)
         if choice is not None:
             return ProcessedUtterance(
                 intent=VoiceIntentType.CHOOSE_ALT,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
                 choice_index=choice,
             )
 
@@ -1077,8 +1063,7 @@ class HybridPunctuationProcessor:
             cmd_name, cmd_target, cmd_occurrence = registered
             return ProcessedUtterance(
                 intent=VoiceIntentType.COMMAND,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
                 command_name=cmd_name,
                 target_arg=cmd_target,
                 occurrence=cmd_occurrence,
@@ -1089,8 +1074,7 @@ class HybridPunctuationProcessor:
         if m_sel:
             return ProcessedUtterance(
                 intent=VoiceIntentType.SELECT_TARGET,
-                raw_text=raw_text,
-                mapped_text=mapped,
+                                mapped_text=mapped,
                 target_arg=m_sel.group(1).strip(),
             )
 
@@ -1116,8 +1100,7 @@ class HybridPunctuationProcessor:
             if target and target != "ça":
                 return ProcessedUtterance(
                     intent=VoiceIntentType.OPEN_CORRECTION,
-                    raw_text=raw_text,
-                    mapped_text=mapped,
+                                        mapped_text=mapped,
                     target_arg=target,
                     occurrence=occurrence,
                 )
@@ -1130,8 +1113,7 @@ class HybridPunctuationProcessor:
         return ProcessedUtterance(
             intent=VoiceIntentType.DICTATION,
             text_to_inject=text,
-            raw_text=raw_text,
-            mapped_text=mapped,
+                        mapped_text=mapped,
             symbol_form=substitution.form,
             symbol_char=substitution.symbol_char,
             symbol_choices=[text, variant_text] if variant_text is not None else None,

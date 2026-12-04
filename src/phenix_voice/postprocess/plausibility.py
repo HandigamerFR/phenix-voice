@@ -18,14 +18,12 @@ from pathlib import Path
 import re
 
 from phenix_voice.postprocess.punctuation import is_phenix_command
+from phenix_voice.postprocess.rules import normalize_key
 
 
 def _normalize(text: str) -> str:
-    """Normalise un énoncé en minuscules sans ponctuation pour comparer les confusions de commandes."""
-    cleaned = text.strip().lower()
-    cleaned = re.sub(r"[.!?,;:«»\"'…]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
+    """Alias de `normalize_key` : une seule logique de normalisation (issue #7)."""
+    return normalize_key(text)
 
 
 # Contextes sémantiques permettant de départager des paires phonétiques proches (ex: adoptée vs adaptée)

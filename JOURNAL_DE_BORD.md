@@ -4,6 +4,12 @@
 
 ---
 
+### 33. Fermeture des issues #6 et #7 (04/12)
+
+- **#6** : `encoder_ms`/`decoder_ms`/`beam_ms`/`bucket`/`provider` désormais journalisés dans `dictation_debug.jsonl` ; champ mort `ProcessedUtterance.raw_text` et ses 24 écritures supprimés ; paquet `storage/` fantôme supprimé.
+- **#7** : une seule implémentation `normalize_key()` avec option `strip_accents` ; `plausibility._normalize` et `calibration_studio._normalize_for_match` délèguent.
+- 39 tests ciblés verts, ruff 0 erreur. Issues ouvertes : 11.
+
 ### 32. Fermeture des issues #17, #8, #9 (04/12)
 
 - **#9** : duplication de la capture de fenêtre cible remplacée par `_remember_correction_target()` ; la table `intent → handler` de #18 couvre le boilerplate de fin-de-commande.

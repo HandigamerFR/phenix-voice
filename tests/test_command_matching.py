@@ -11,7 +11,7 @@ from phenix_voice.postprocess.punctuation import (
     HybridPunctuationProcessor,
     VoiceIntentType,
 )
-from phenix_voice.postprocess.rules import command_keys
+from phenix_voice.postprocess.rules import command_keys, normalize_key
 
 
 def test_command_keys_are_tolerant_but_memory_only() -> None:
@@ -215,6 +215,15 @@ def test_doubled_non_command_stays_dictation_with_full_text() -> None:
     r = proc.process("bonjour tout le monde bonjour tout le monde")
     assert r.intent == VoiceIntentType.DICTATION
     assert r.text_to_inject == "Bonjour tout le monde bonjour tout le monde"
+
+
+def test_normalisation_unique_entre_regles_arbitre_et_studio():
+    from phenix_voice.postprocess.plausibility import _normalize
+    from phenix_voice.ui.calibration_studio import _normalize_for_match
+
+    assert _normalize("Mode épellation.") == normalize_key("Mode épellation.")
+    assert _normalize_for_match("J'ai été") == "jai ete"
+    assert normalize_key("J'ai été") == "j ai été"
 
 
 def test_corriger_texte_avec_occurrence():

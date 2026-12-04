@@ -15,14 +15,23 @@ import re
 import unicodedata
 
 
-def normalize_key(text: str) -> str:
-    """Normalise une chaîne pour la recherche d'équivalence phonétique."""
+def normalize_key(text: str, strip_accents: bool = False) -> str:
+    """Normalise une chaîne pour la recherche d'équivalence phonétique.
+
+    `strip_accents=True` (Studio) retire accents et apostrophes et ne garde que
+    les caractères alphanumériques : une seule implémentation pour les 3 sites.
+    """
     cleaned = text.strip().lower()
-    # Ponctuation -> espace : « Mode épellation. » et « mode épellation »
-    # doivent donner la même clé.
-    cleaned = re.sub(r"[.!?,;:«»\"'…]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()  # espaces multiples -> un seul
-    return cleaned
+    if strip_accents:
+        decomposed = unicodedata.normalize("NFKD", cleaned)
+        cleaned = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+        cleaned = cleaned.replace("'", "").replace("\u2019", "")
+        cleaned = "".join(ch if ch.isalnum() else " " for ch in cleaned)
+    else:
+        # Ponctuation -> espace : « Mode épellation. » et « mode épellation »
+        # doivent donner la même clé.
+        cleaned = re.sub(r"[.!?,;:«»\"'…]+", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def collapse_repeated_utterance(text: str) -> str:
