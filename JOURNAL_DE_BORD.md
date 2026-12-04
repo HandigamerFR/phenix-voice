@@ -8,7 +8,7 @@
 
 - **#14** : DTW vectorisé par anti-diagonales avec choix automatique du chemin (double boucle sous 6000 cellules, vectorisé au-delà) ; identité stricte des distances vérifiée ; `tools/bench_dtw.py` mesure le gain (x1,7 sur 120x125).
 - **#15** : 5 tests sans matériel pour `capture`, `injector`, `snapshot` (création + restauration), `onnx_dynamic_encoder`.
-- Suite complète de jalon en cours ; ruff 0 erreur. Issues ouvertes : 7.
+- Suite complète de jalon : **251 passed, 0 failed**, ruff 0 erreur. Issues ouvertes : 7.
 
 ### 34. Issues #4 et #16 fermées, suite complète 245 verts (04/12)
 
