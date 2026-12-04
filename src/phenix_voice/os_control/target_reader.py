@@ -48,6 +48,8 @@ class TargetTextReader(Protocol):
 class NoOpTargetReader:
     """Implémentation par défaut : aucune dépendance UI, aucune lecture."""
 
+    target_hwnd = 0
+
     def read(self) -> TargetText | None:
         """Retourne toujours `None`."""
         return None
@@ -72,6 +74,26 @@ class NoOpTargetReader:
 class UIAReader:
     """Lecture via `uiautomation` (Windows, chargé paresseusement)."""
 
+    def __init__(self) -> None:
+        self.target_hwnd = 0  # HWND mémorisé lors de l'ouverture de la correction
+
+    def _control(self) -> Any | None:
+        """Préfère le contrôle du document cible au contrôle focalisé (souvent le HUD)."""
+        try:
+            import uiautomation
+        except ImportError:
+            return None
+        if self.target_hwnd:
+            try:
+                control = uiautomation.ControlFromHandle(self.target_hwnd)
+                if control is not None:
+                    return control
+            except Exception:
+                pass
+        try:
+            return uiautomation.GetFocusedControl()
+        except Exception:
+            return None
     @staticmethod
     def _full_text(control: Any) -> str:
         """Lit le texte complet du contrôle via ValuePattern, puis TextPattern."""
@@ -86,19 +108,9 @@ class UIAReader:
         except Exception:
             return ""
 
-    def _focused(self) -> Any | None:
-        try:
-            import uiautomation
-        except ImportError:
-            return None
-        try:
-            return uiautomation.GetFocusedControl()
-        except Exception:
-            return None
-
     def read(self) -> TargetText | None:
-        """Lit la valeur du contrôle focalisé ; retourne `None` si indisponible."""
-        control = self._focused()
+        """Lit la valeur du contrôle cible ; retourne `None` si indisponible."""
+        control = self._control()
         if control is None:
             return None
         try:
@@ -122,7 +134,7 @@ class UIAReader:
         """Trouve toutes les occurrences (insensibles à la casse), plafonnées à 50."""
         if not text or not text.strip():
             return []
-        control = self._focused()
+        control = self._control()
         if control is None:
             return []
         full = self._full_text(control)
@@ -140,7 +152,7 @@ class UIAReader:
 
     def select(self, span: Span) -> bool:
         """Sélectionne l'occurrence dans le document via TextPattern."""
-        control = self._focused()
+        control = self._control()
         if control is None:
             return False
         try:
@@ -158,7 +170,7 @@ class UIAReader:
 
     def selected_text(self) -> str:
         """Texte actuellement sélectionné dans le document cible."""
-        control = self._focused()
+        control = self._control()
         if control is None:
             return ""
         try:
@@ -169,7 +181,7 @@ class UIAReader:
 
     def replace(self, span: Span, new_text: str) -> bool:
         """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""
-        control = self._focused()
+        control = self._control()
         if control is None:
             return False
         try:

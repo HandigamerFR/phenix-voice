@@ -22,11 +22,11 @@ user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
 user32.AttachThreadInput.restype = wintypes.BOOL
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-user32.ShowWindow.restype = wintypes.BOOL
-user32.BringWindowToTop.argtypes = [wintypes.HWND]
-user32.BringWindowToTop.restype = wintypes.BOOL
 
-SW_RESTORE = 9
+
+def _handle_value(handle: object) -> int:
+    """Valeur numérique d'un HWND (ctypes compare les pointeurs par identité)."""
+    return int(getattr(handle, "value", handle) or 0)
 
 
 def focus_window(hwnd: int) -> bool:
@@ -39,19 +39,20 @@ def focus_window(hwnd: int) -> bool:
     if not hwnd:
         return False
     target = wintypes.HWND(hwnd)
+    target_value = _handle_value(target)
     foreground = user32.GetForegroundWindow()
-    if foreground == target:
+    if _handle_value(foreground) == target_value:
         return True
     foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
     current_thread = kernel32.GetCurrentThreadId()
     attached = False
     if foreground_thread and foreground_thread != current_thread:
         attached = bool(user32.AttachThreadInput(current_thread, foreground_thread, True))
+    # On ne touche PAS à ShowWindow/BringWindowToTop : ils peuvent réduire ou
+    # réordonner la fenêtre cible (retour terrain 04/12 21:56).
     try:
-        user32.ShowWindow(target, SW_RESTORE)
-        user32.BringWindowToTop(target)
         user32.SetForegroundWindow(target)
     finally:
         if attached:
             user32.AttachThreadInput(current_thread, foreground_thread, False)
-    return user32.GetForegroundWindow() == target
+    return _handle_value(user32.GetForegroundWindow()) == target_value

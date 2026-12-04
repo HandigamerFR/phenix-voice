@@ -87,10 +87,15 @@ def test_uia_trouve_occurrences_et_remplace(monkeypatch):
         GetTextPattern=lambda: pattern,
         Name="document.txt",
     )
+    fake = SimpleNamespace(
+        GetFocusedControl=lambda: control,
+        ControlFromHandle=lambda hwnd: control,
+    )
     monkeypatch.setitem(
-        sys.modules, "uiautomation", SimpleNamespace(GetFocusedControl=lambda: control)
+        sys.modules, "uiautomation", fake
     )
     reader = UIAReader()
+    reader.target_hwnd = 12345
     spans = reader.find("alpha")
     assert [(s.start, s.end) for s in spans] == [(0, 5), (6, 11)]
     assert reader.select(spans[1]) is True

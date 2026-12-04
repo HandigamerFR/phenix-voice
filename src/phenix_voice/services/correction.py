@@ -23,6 +23,12 @@ from phenix_voice.postprocess.coherence import is_textual_only_correction
 class CorrectionMixin:
     """Méthodes de correction du contrôleur (mixin sans état propre)."""
 
+    def _bind_reader_target(self) -> None:
+        """Transmet le HWND du document au lecteur UIA (sinon il lit le HUD)."""
+        reader = getattr(self, "target_reader", None)
+        if reader is not None and hasattr(reader, "target_hwnd"):
+            reader.target_hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
+
     def _remember_correction_target(self) -> None:
         """Mémorise la fenêtre active comme cible de la correction (une seule copie de ce boilerplate)."""
         try:
@@ -46,6 +52,7 @@ class CorrectionMixin:
         self._pending_correction_text = last.injected_text.strip()
         self.hud.hide_symbol_choice()
         # Issue #25 : lecture seule du document cible (jamais le contenu dans les logs).
+        self._bind_reader_target()
         try:
             target = self.target_reader.read()
             if target is not None:
@@ -297,6 +304,7 @@ class CorrectionMixin:
 
     def select_target(self, target: str, occurrence: int = 0) -> None:
         """« Sélectionner X » : sélectionne l'occurrence demandée dans le document cible."""
+        self._bind_reader_target()
         spans = self.target_reader.find(target)
         if not spans:
             self.hud.set_transcript(f"[Texte « {target} » introuvable dans la fenêtre cible]", 0.0)
@@ -339,6 +347,7 @@ class CorrectionMixin:
 
     def copy_selection(self) -> None:
         """« Copier » : met le texte sélectionné dans le presse-papier via le thread GUI."""
+        self._bind_reader_target()
         text = self.target_reader.selected_text()
         if not text:
             self.hud.set_transcript("[Aucune sélection à copier]", 0.0)
@@ -349,6 +358,7 @@ class CorrectionMixin:
 
     def correct_target(self, target: str, occurrence: int = 0) -> None:
         """« Corriger X » : trouve X dans le document cible et ouvre la correction sur cette plage."""
+        self._bind_reader_target()
         spans = self.target_reader.find(target)
         if not spans:
             self.hud.set_transcript(f"[Texte « {target} » introuvable dans la fenêtre cible]", 0.0)

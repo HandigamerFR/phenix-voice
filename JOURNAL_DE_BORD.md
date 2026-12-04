@@ -4,6 +4,13 @@
 
 ---
 
+### 38. Correctifs terrain « Corriger X » et focus (04/12 soir)
+
+- `focus_restore_failed` à 3 reprises alors que le focus était peut-être accordé : comparaison de `HWND` ctypes par **identité** → `_handle_value()` compare les valeurs numériques.
+- `ShowWindow`/`BringWindowToTop` retirés de `focus_window()` : ils pouvaient réduire/réordonner l'application cible (retour utilisateur).
+- « Corriger X » renvoyait « Texte introuvable » : le lecteur UIA lisait le contrôle **focalisé** (le HUD) au lieu du document. `UIAReader.target_hwnd` est renseigné depuis `_correction_target_hwnd` via `_bind_reader_target()`, avec `ControlFromHandle()` en priorité.
+- 27 tests ciblés verts, ruff 0 erreur.
+
 ### 37. Dernières issues techniques fermées (04/12)
 
 - **#10** : `dictation_debug.jsonl` supprimé ; `session_trace.jsonl` est l'unique source (latence et alternatives incluses).
