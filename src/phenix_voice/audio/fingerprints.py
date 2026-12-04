@@ -61,6 +61,12 @@ def dtw_cosine_distance(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
     if max(n, m) / max(1, min(n, m)) > 2.2:
         return 2.0
 
+    # Sur de courtes séquences, la double boucle Python est plus rapide que
+    # l'anti-diagonale vectorisée (overhead numpy) : on choisit le chemin selon
+    # la taille, avec une identité stricte des distances dans les deux cas.
+    if n * m < 6000:
+        return _dtw_cosine_distance_legacy(seq_a, seq_b)
+
     # Matrice de coût cosinus : 1 - (A @ B.T)
     cost = 1.0 - np.clip(seq_a @ seq_b.T, -1.0, 1.0)
     # DP amorcé en (0, 0) avec +inf ailleurs : le bord de matrice interdit tout
@@ -68,15 +74,41 @@ def dtw_cosine_distance(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
     dtw = np.full((n + 1, m + 1), np.inf, dtype=np.float32)
     dtw[0, 0] = 0.0
 
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            c = cost[i - 1, j - 1]
-            # Récurrence DTW : coût de la case + meilleur des 3 voisins
-            # (diagonal, au-dessus, à gauche) — complexité O(N × M).
-            dtw[i, j] = c + min(dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1])
+    # DP vectorisée par anti-diagonale : toutes les cases i+j=diag sont mises à
+    # jour en une opération numpy au lieu d'une double boucle Python (issue #14).
+    for diag in range(2, n + m + 1):
+        # j = diag - i doit rester dans [1, m] et i dans [1, n].
+        i_start = max(1, diag - m)
+        i_end = min(n, diag - 1)
+        if i_start > i_end:
+            continue
+        i = np.arange(i_start, i_end + 1)
+        j = diag - i
+        best = np.minimum(
+            np.minimum(dtw[i - 1, j], dtw[i, j - 1]), dtw[i - 1, j - 1]
+        )
+        dtw[i, j] = cost[i - 1, j - 1] + best
 
     # Normalisation par la longueur théorique du chemin (n + m) : des segments
     # de durées différentes restent comparables sur la même échelle [0, 2].
+    return float(dtw[n, m] / (n + m))
+
+
+def _dtw_cosine_distance_legacy(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
+    """Référence en double boucle, conservée pour vérifier l'identité des distances (issue #14)."""
+    n, m = len(seq_a), len(seq_b)
+    if n == 0 or m == 0:
+        return 2.0
+    if max(n, m) / max(1, min(n, m)) > 2.2:
+        return 2.0
+    cost = 1.0 - np.clip(seq_a @ seq_b.T, -1.0, 1.0)
+    dtw = np.full((n + 1, m + 1), np.inf, dtype=np.float32)
+    dtw[0, 0] = 0.0
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            dtw[i, j] = cost[i - 1, j - 1] + min(
+                dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1]
+            )
     return float(dtw[n, m] / (n + m))
 
 

@@ -4,6 +4,12 @@
 
 ---
 
+### 35. Issues #14 et #15 fermées (04/12)
+
+- **#14** : DTW vectorisé par anti-diagonales avec choix automatique du chemin (double boucle sous 6000 cellules, vectorisé au-delà) ; identité stricte des distances vérifiée ; `tools/bench_dtw.py` mesure le gain (x1,7 sur 120x125).
+- **#15** : 5 tests sans matériel pour `capture`, `injector`, `snapshot` (création + restauration), `onnx_dynamic_encoder`.
+- Suite complète de jalon en cours ; ruff 0 erreur. Issues ouvertes : 7.
+
 ### 34. Issues #4 et #16 fermées, suite complète 245 verts (04/12)
 
 - **#4** : commande « Restaurer <nom> » / « Restaurer le profil » dans le registre ; `restore_profile_snapshot()` utilise `list_snapshots`/`restore_snapshot`, journalise `profile_restored` — validation vocale explicite.

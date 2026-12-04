@@ -14,9 +14,23 @@ from pathlib import Path
 
 import numpy as np
 
-from phenix_voice.audio.fingerprints import AcousticCommandProtector
+from phenix_voice.audio.fingerprints import (
+    AcousticCommandProtector,
+    _dtw_cosine_distance_legacy,
+    dtw_cosine_distance,
+)
 
 SAMPLE_RATE = 16000
+
+
+def test_dtw_vectorise_identique_a_la_reference():
+    rng = np.random.default_rng(42)
+    a = rng.normal(size=(18, 8)).astype(np.float32)
+    b = rng.normal(size=(21, 8)).astype(np.float32)
+    a /= np.linalg.norm(a, axis=1, keepdims=True)
+    b /= np.linalg.norm(b, axis=1, keepdims=True)
+    assert dtw_cosine_distance(a, b) == _dtw_cosine_distance_legacy(a, b)
+    assert dtw_cosine_distance(a, a) == _dtw_cosine_distance_legacy(a, a)
 
 
 def _tone(seconds: float = 1.0, freq: float = 440.0) -> np.ndarray:
