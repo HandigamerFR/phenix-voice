@@ -1,0 +1,45 @@
+# -*- coding: utf-8 -*-
+"""Hypothèses d'homophones locales (retour terrain 05/12)."""
+
+from phenix_voice.postprocess.homophones import (
+    are_homophones,
+    homophone_variants,
+    merge_homophone_alternatives,
+    phone_key,
+)
+from phenix_voice.postprocess.suggestion_origins import classify_alternatives
+
+
+def test_paires_courantes_sont_reconnues():
+    """Les confusions les plus fréquentes sont proposées sans dépendance réseau."""
+    assert are_homophones("a", "à")
+    assert are_homophones("ou", "où")
+    assert are_homophones("son", "sont")
+    assert not are_homophones("chat", "ça")  # /ʃa/ ≠ /sa/
+
+
+def test_clef_phonemique_est_identique_pour_les_homophones():
+    assert phone_key("son") == phone_key("sont")
+    assert phone_key("inconnuxyz") == ""
+
+
+def test_variantes_remplacent_un_seul_mot_sans_changer_le_texte_source():
+    text = "je suis son ami"
+    variants = homophone_variants(text, max_variants=4, max_per_word=2)
+    assert variants
+    assert text not in variants
+    assert "je suis sont ami" in variants
+    assert all(variant != text for variant in variants)
+
+
+def test_fusion_garde_les_hypotheses_stt_en_tete():
+    merged = merge_homophone_alternatives(
+        "je suis son ami", ["je suis son amie"], max_total=5, max_homophone=2
+    )
+    assert merged[0] == "je suis son amie"
+    assert "je suis sont ami" in merged
+
+
+def test_origine_homophone_est_badgee():
+    origins = classify_alternatives("je suis son ami", ["je suis sont ami"])
+    assert origins == ["homophone"]

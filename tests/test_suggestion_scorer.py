@@ -71,3 +71,51 @@ def test_dictee_directe_garde_le_texte_stt_sans_marge():
     )
     assert changed is False
     assert chosen == "bonjour"
+
+
+def test_rerank_ne_change_pas_un_mot_outil():
+    """05/12 : « est toujours bancale » devenait « et toujours bancal »."""
+    chosen, changed = choose_best_text(
+        "est toujours bancale",
+        ["et toujours bancale"],
+        "est toujours bancale",
+        "et toujours bancale",
+        set(),
+        lambda _w: True,
+        Counter(),
+        None,
+    )
+    assert changed is False
+    assert chosen == "est toujours bancale"
+
+
+def test_rerank_ne_corrige_pas_une_adresse():
+    """05/12 : « @gmail.com » devenait « @gemmail.com »."""
+    chosen, changed = choose_best_text(
+        "adresse @gmail.com",
+        ["adresse @gemmail.com"],
+        "adresse @gmail.com",
+        "",
+        set(),
+        lambda _w: True,
+        Counter(),
+        None,
+    )
+    assert changed is False
+    assert chosen == "adresse @gmail.com"
+
+
+def test_rerank_ne_passe_pas_une_initiale_en_majuscules():
+    """05/12 : « Une remarque » devenait « UN remarque »."""
+    chosen, changed = choose_best_text(
+        "Une remarque",
+        ["UN remarque"],
+        "Une remarque",
+        "",
+        set(),
+        lambda _w: True,
+        Counter(),
+        None,
+    )
+    assert changed is False
+    assert chosen == "Une remarque"

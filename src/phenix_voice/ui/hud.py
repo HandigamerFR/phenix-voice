@@ -52,12 +52,14 @@ ORIGIN_BADGES: dict[str, str] = {
     "stt-unit": "S",
     "stt-combo": "C",
     "agreement": "A",
+    "homophone": "H",
     "symbol": "⇄",
 }
 ORIGIN_LABELS: dict[str, str] = {
     "stt-unit": "Alternative STT (une position)",
     "stt-combo": "Combinaison STT (deux positions)",
     "agreement": "Accord Lexique383",
+    "homophone": "Homophone (corpus phonémique MFA)",
     "symbol": "Forme orale ambiguë (symbole)",
 }
 
@@ -147,6 +149,7 @@ class CorrectionWindow(QWidget):
         on_enter_spelling: Callable[[], None] | None = None,
         on_replay_segment: Callable[[], None] | None = None,
         on_apply_grammar: Callable[[str, int], None] | None = None,
+        on_reject_grammar: Callable[[str], None] | None = None,
     ) -> None:
         """Initialise la fenêtre de correction flottante (`WA_ShowWithoutActivating`, toujours au premier plan)."""
         super().__init__(None)
@@ -159,6 +162,8 @@ class CorrectionWindow(QWidget):
         self.on_enter_spelling = on_enter_spelling
         self.on_replay_segment = on_replay_segment
         self.on_apply_grammar = on_apply_grammar
+        self.on_reject_grammar = on_reject_grammar
+        self.grammar_buttons_by_key: dict[str, list[QPushButton]] = {}
         self._programmatic_edit = False
         self._positioned_once = False
 
@@ -350,6 +355,11 @@ class CorrectionWindow(QWidget):
         for button in self.grammar_buttons:
             button.setEnabled(bool(enabled))
 
+    def reject_grammar(self, key: str) -> None:
+        """Masque immédiatement les boutons d'une suggestion refusée."""
+        for button in self.grammar_buttons_by_key.pop(key, []):
+            button.hide()
+
     def open_panel(
         self,
         target_text: str,
@@ -374,6 +384,7 @@ class CorrectionWindow(QWidget):
         if origins:
             parts = [f"{n_stt} hypothèse(s) STT", f"{counts['stt-combo']} combinaison(s)"]
             parts.append(f"{counts['agreement']} accord(s)")
+            parts.append(f"{counts['homophone']} homophone(s)")
             if counts["symbol"]:
                 parts.append(f"{counts['symbol']} symbole(s)")
             self.alt_count_label.setText(" · ".join(parts))
@@ -399,7 +410,12 @@ class CorrectionWindow(QWidget):
         for btn in self.grammar_buttons:
             btn.deleteLater()
         self.grammar_buttons = []
-        for label, corrected, count in grammar_fixes or []:
+        self.grammar_buttons_by_key = {}
+        for fix in grammar_fixes or []:
+            # Les 4-tuples portent la clé de refus ; les 3-tuples historiques
+            # restent acceptés (tests et appels directs).
+            label, corrected, count = fix[:3]
+            key = fix[3] if len(fix) > 3 else ""
             btn = QPushButton(label)
             btn.setObjectName("helpBtn")
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -410,6 +426,19 @@ class CorrectionWindow(QWidget):
                 )
             self.grammar_row.addWidget(btn)
             self.grammar_buttons.append(btn)
+            # Bouton « Refuser » : mémorise le rejet et évite que la fenêtre se
+            # rouvre avec la même suggestion (retour terrain 05/12).
+            refuse = QPushButton("✗ Refuser")
+            refuse.setObjectName("helpBtn")
+            refuse.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            refuse.setToolTip("Écarter cette suggestion pour cette session")
+            if self.on_reject_grammar is not None:
+                refuse.clicked.connect(
+                    lambda _checked=False, k=key: self.on_reject_grammar(k)
+                )
+            self.grammar_row.addWidget(refuse)
+            self.grammar_buttons.append(refuse)
+            self.grammar_buttons_by_key.setdefault(key, []).extend((btn, refuse))
         self._programmatic_edit = True
         try:
             self.correction_edit.setText(clean_target)
@@ -819,6 +848,7 @@ class PhenixHUD(QWidget):
         on_open_studio: Callable[[], None] | None = None,
         on_replay_segment: Callable[[], None] | None = None,
         on_apply_grammar: Callable[[str, int], None] | None = None,
+        on_reject_grammar: Callable[[str], None] | None = None,
     ) -> None:
         """Initialise la barre HUD sans focus, connecte les signaux inter-threads et crée les fenêtres filles."""
         super().__init__(None)
@@ -870,6 +900,7 @@ class PhenixHUD(QWidget):
             on_enter_spelling=on_enter_spelling,
             on_replay_segment=on_replay_segment,
             on_apply_grammar=on_apply_grammar,
+            on_reject_grammar=on_reject_grammar,
         )
 
         # Fenêtre d'ÉPELLATION SÉPARÉE (lettres / chiffres / symboles / espace)
@@ -1196,6 +1227,10 @@ class PhenixHUD(QWidget):
     def set_grammar_enabled(self, enabled: bool) -> None:
         """Délègue l'activation des boutons grammaticaux à la fenêtre de correction."""
         self.correction_window.set_grammar_enabled(enabled)
+
+    def reject_grammar(self, key: str) -> None:
+        """Délègue le masquage d'une suggestion refusée à la fenêtre de correction."""
+        self.correction_window.reject_grammar(key)
 
     def set_correction_edit_text(self, text: str, cursor: int | None = None) -> None:
         """Met à jour le champ de correction avec une proposition dictée (sans l'appliquer).

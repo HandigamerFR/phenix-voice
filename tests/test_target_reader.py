@@ -38,8 +38,40 @@ def test_uia_reader_lit_la_valeur_du_controle_focalise(monkeypatch):
     )
     result = UIAReader().read()
     assert result == TargetText(
-        text="Bonjour le monde", caret=-1, window="Dicté de test.txt - Notepad++"
+        text="Bonjour le monde", caret=len("Bonjour le monde"), window="Dicté de test.txt - Notepad++"
     )
+
+
+def test_uia_descend_dans_un_controle_edit_fils(monkeypatch):
+    """Notepad++/Chromium n'exposent pas ValuePattern sur la racine fenêtre."""
+    child = SimpleNamespace(
+        GetValuePattern=lambda: SimpleNamespace(Value="texte tapé à la main"),
+        GetTextPattern=lambda: SimpleNamespace(
+            DocumentRange=SimpleNamespace(GetText=lambda _n: "texte tapé à la main"),
+            GetSelection=lambda: [],
+        ),
+        Name="edit",
+        ClassName="Edit",
+        ControlType=1,
+    )
+    root = SimpleNamespace(
+        GetValuePattern=lambda: (_ for _ in ()).throw(AttributeError("pas de Value")),
+        GetTextPattern=lambda: (_ for _ in ()).throw(AttributeError("pas de Text")),
+        GetLegacyIAccessiblePattern=lambda: (_ for _ in ()).throw(AttributeError("pas de MSAA")),
+        Name="Notepad++",
+        ClassName="Scintilla",
+    )
+    fake = SimpleNamespace(
+        GetFocusedControl=lambda: root,
+        ControlType=SimpleNamespace(EditControl=1, DocumentControl=2),
+        FindControl=lambda _root, compare, maxDepth: child if compare(child, 1) else None,
+    )
+    monkeypatch.setitem(sys.modules, "uiautomation", fake)
+    reader = UIAReader()
+    result = reader.read()
+    assert result is not None
+    assert result.text == "texte tapé à la main"
+    assert reader.last_diagnostic == "descendant-avec-texte"
 
 
 def test_uia_reader_sans_controle_retourne_rien(monkeypatch):

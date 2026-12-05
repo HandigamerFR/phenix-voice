@@ -5,6 +5,7 @@ d'alternatives affichées, elle étiquette chaque suggestion :
 
 - ``symbol``        : forme orale ambiguë (« euro » → « € » ou « euro ») ;
 - ``agreement``     : variante d'accord réelle issue de Lexique383 ;
+- ``homophone``     : même prononciation, graphie différente (corpus MFA local) ;
 - ``stt-unit``      : une seule position diffère (substitution unitaire du STT) ;
 - ``stt-combo``     : deux positions ou plus diffèrent (combinaison du STT).
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import re
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
+from phenix_voice.postprocess.homophones import are_homophones
 
 _WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*", re.UNICODE)
 
@@ -49,6 +51,9 @@ def classify_alternatives(
                 if x in family and y in family:
                     origins.append("agreement")
                     continue
+                if are_homophones(x, y):
+                    origins.append("homophone")
+                    continue
             if len(diffs) <= 1:
                 origins.append("stt-unit")
                 continue
@@ -60,7 +65,7 @@ def sort_by_origin(base: str, alternatives: list[str] | None) -> list[str]:
     """Replace les combinaisons après les substitutions unitaires (tri stable)."""
     items = list(alternatives or [])
     origins = classify_alternatives(base, items)
-    order = {"stt-unit": 0, "agreement": 1, "symbol": 1, "stt-combo": 2}
+    order = {"stt-unit": 0, "homophone": 1, "agreement": 1, "symbol": 1, "stt-combo": 2}
     return [
         alt for alt, origin in sorted(zip(items, origins), key=lambda pair: order.get(pair[1], 1))
     ]

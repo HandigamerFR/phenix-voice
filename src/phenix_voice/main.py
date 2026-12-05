@@ -35,6 +35,11 @@ from phenix_voice.postprocess.coherence import (
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
+from phenix_voice.postprocess.hallucination import (
+    filter_hallucinations,
+    is_hallucination,
+)
+from phenix_voice.postprocess.homophones import merge_homophone_alternatives
 from phenix_voice.postprocess.language_model import (
     LocalLanguageModel,
     validated_sentences,
@@ -172,6 +177,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._uia_correction_span = None  # plage UIA en cours de correction (« Corriger X »)
         self._shadow_correction = None  # repli « Corriger X » sur le texte dicté
         self._seen_alternatives: set[str] = set()  # évite de re-proposer la même hypothèse au redit
+        self._rejected_grammar: set[str] = set()  # correctifs grammaticaux refusés (session)
+        self._target_miss_logged = False  # une seule trace UIA manquée par session
         self._spelling_mode = False  # Mode épellation (alphabet radio international)
         self._spelling_casing = SpellingCasingState()  # casse « Majuscule / Tout en majuscules »
         self._spelling_from_correction = False  # fenêtre d'épellation ouverte depuis la correction
@@ -233,6 +240,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             on_replay_segment=self.replay_last_segment,
             # Correctifs grammaticaux : remplacer les souffles de la phrase sur validation
             on_apply_grammar=self.apply_grammar_replacement,
+            # Bouton « ✗ Refuser » : la suggestion écartée ne rouvre pas la fenêtre.
+            on_reject_grammar=self.reject_grammar_fix,
         )
 
         self.segmenter = BreathSegmenter(on_speech_state_change=self._on_speech_state_change)
@@ -474,8 +483,18 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 # Issue #25 : le texte du document cible (lu via UIA, sans OCR)
                 # est ajouté AVANT la transcription — comme Dragon, on profite
                 # du mot précédent pour écrire le suivant directement juste.
+                # Le lecteur doit connaître la vraie fenêtre cible AVANT la
+                # transcription, sinon il retombe sur le HUD (retour 05/12).
+                self._update_reader_target_from_foreground()
                 target = self.target_reader.read()
                 self._last_target_text = target.text if target else ""
+                if target is None and not self._target_miss_logged:
+                    self._target_miss_logged = True
+                    self.injection_logger.log_action(
+                        "target_read_miss",
+                        diagnostic=str(getattr(self.target_reader, "last_diagnostic", "?")),
+                        hwnd=int(getattr(self.target_reader, "target_hwnd", 0) or 0),
+                    )
                 prompt_ctx = self.shadow_buffer.recent_context()
                 retrying = bool(self._correction_open)
                 result = self.engine.transcribe(
@@ -507,6 +526,17 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     recent_context_text=prompt_ctx or recent_ctx,
                     acoustic_fp_match=fp_match,
                 )
+
+                # Hallucination Whisper connue (14/11, 05/12) : sur du bruit, le
+                # décodeur écrit « Sous-titrage … Radio-Canada ». On rejette le
+                # souffle AVANT insertion et avant commande, sans toucher à l'audio.
+                if is_hallucination(result.text) or is_hallucination(arbitrated.best_text):
+                    self.injection_logger.log_action(
+                        "hallucination_discarded",
+                        raw_stt=result.text,
+                        arbitrated=arbitrated.best_text,
+                    )
+                    arbitrated = replace(arbitrated, best_text="", ranked_alternatives=[])
 
                 # Chantier cœur : utiliser le score de plausibilité aussi en dictée
                 # directe, sauf quand le filet acoustique a déjà tranché une
@@ -560,6 +590,15 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         previous_text=recent_ctx,
                         chosen_text=(processed.text_to_inject or arbitrated.best_text),
                     )
+                    base_text = processed.text_to_inject or arbitrated.best_text
+                    # Retour terrain 05/12 : ni hallucination de sous-titrage, ni
+                    # « correction » rigoureusement identique au texte dicté.
+                    cleaned_alts = filter_hallucinations(cleaned_alts)
+                    cleaned_alts = [
+                        alt
+                        for alt in cleaned_alts
+                        if alt.strip().casefold() != base_text.strip().casefold()
+                    ]
                     # Issue #26 : on écarte les hypothèses contenant des mots
                     # inconnus du dictionnaire, sauf s'ils appartiennent au
                     # vocabulaire personnel. Le texte principal n'est pas touché.
@@ -570,7 +609,6 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         self.grammar_checker.is_valid,
                         personal,
                     )
-                    base_text = processed.text_to_inject or arbitrated.best_text
                     # Issue #23-b : les combinaisons de deux substitutions (bruit
                     # probable) passent APRÈS les hypothèses à une position.
                     cleaned_alts = sort_by_origin(base_text, cleaned_alts)
@@ -1070,6 +1108,12 @@ def _handle_dictation(
                 # (même grammaticalement fautives au contexte près) ;
                 # le texte écrit par défaut, lui, reste correct.
                 seg_alternatives = merge_agreement_alternatives(inject_text, seg_alternatives)
+                # Hypothèses d'homophones (retour 05/12) : « a/à », « son/sont »…
+                # Le moteur phonémique local ne touche pas au texte écrit.
+                seg_alternatives = merge_homophone_alternatives(inject_text, seg_alternatives)
+                seg_alternatives = filter_alternatives(
+                    seg_alternatives, self.grammar_checker.is_valid, personal
+                )
             if not show_symbol_popup:
                 # Une popup de symbole éventuellement ouverte sur un segment précédent est obsolète.
                 ctrl.hud.hide_symbol_choice()

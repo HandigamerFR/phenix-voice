@@ -4,6 +4,16 @@
 
 ---
 
+### 45. Retour terrain 05/12 : refus de la grammaire, focus, rerank, UIA et homophones (05/12 soir)
+
+- **Diagnostic journaux** (`injection_trace.jsonl`, 05/12) : 178 `suggestions_shown`/289 avec `chosen == raw_stt` (ex. 18:15:44 « OK, ce message… ») ; 10 `direct_rerank` dont `@gmail.com → @gemmail.com` (10:20:57), `est … bancale → et … bancal` (18:24:24), `Une remarque → UN remarque` (18:34:03) ; 37 `grammar_check` sur le texte **dicté** avec **0** `target_text_read` ; « Sous-titrage Radio-Canada » encore injecté à 00:26:37 ; 72 `correction_retry`.
+- **Bouton « ✗ Refuser »** (`ui/hud.py`, `services/correction.py`) : chaque suggestion grammaticale a son bouton de refus, mémorisé dans `_rejected_grammar` (clé sans casse/accents) ; `_grammar_fixes()` filtre les refus et **limite l'application au dernier souffle** quand l'erreur y est (plus de phrase entière réécrite en majuscule) ; `_refresh_correction_after_apply()` ne rouvre que s'il reste un correctif accepté. Les suggestions purement casse (`Ok → OK`) sont écartées.
+- **Une seule validation** : cliquer un choix ne rouvre plus le panneau (cause du double clic) ; le focus est rendu au document dans **toutes** les branches de remplacement (ShadowBuffer, UIA, souffle simple) et `_remember_correction_target()` ignore désormais les fenêtres Phénix (HUD/correction/épellation). Le [Appliquer la correction] unique suffit ; rien n'est inséré au clic sur le choix.
+- **Rerank sécurisé** (`suggestion_scorer.py`) : marge 0,05 → **0,12**, refus des changements de mots-outils, d'adresses/URL, de chiffres et de casse initiale. `hallucination.py` rejette « Sous-titrage … Radio-Canada » avant injection et des alternatives ; les hypothèses identiques au texte source sont écartées.
+- **Lecture du texte tapé** (`os_control/target_reader.py`) : descente UIA vers les contrôles `Edit`/`Document` (`FindControl`, profondeur 6), repli `LegacyIAccessible.Value` pour Scintilla, curseur déduit de la sélection et extrait des 400 caractères **avant** le curseur ; `target_hwnd` renseigné avant chaque transcription et trace `target_read_miss` (diagnostic sans texte).
+- **Moteur d'homophones local** (`postprocess/homophones.py`) : index `prononciation → mots` construit depuis `corpus/french_mfa_ext.dict` (~105 000 mots, 0,37 s, cache), paires minimales `a/à`, `ou/où`, `son/sont`… ; variantes intégrées aux 9 hypothèses (badge **H**), et « Corriger le mot X » cherche désormais un homophone du texte dicté (`source=shadow-phonetic`) avec correspondance sur mots entiers (« son » ne trouve plus « sont » par sous-chaîne).
+- **Validation** : suite complète de jalon **286 passed, 0 failed** (258 avant + 28 tests) ; ruff non installé dans le venv local (CI à jour). Rien n'est fermé : chaque point reste **à tester au terrain** par l'utilisateur, notamment le clic unique, le refus de grammaire et la lecture du texte tapé dans Notepad++/OpenCode.
+
 ### 44. Plausibilité branchée dans la dictée directe (05/12)
 
 - `choose_best_text()` ne remplace le texte Whisper que si une alternative dépasse le score principal d'au moins **0,05**, et jamais quand le filet DTW a déjà tranché une commande vitale.

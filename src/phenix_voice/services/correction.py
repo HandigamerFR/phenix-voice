@@ -8,7 +8,9 @@ du contrôleur (`self`) : aucun comportement modifié, seul le fichier change.
 from __future__ import annotations
 
 import json
+import re
 import time
+import unicodedata
 import wave
 from pathlib import Path
 
@@ -18,6 +20,26 @@ from PySide6.QtCore import QTimer
 
 from phenix_voice.os_control.win32_api import focus_window, user32
 from phenix_voice.postprocess.coherence import is_textual_only_correction
+from phenix_voice.postprocess.homophones import are_homophones
+
+# Mots d'une phrase (apostrophes incluses), pour la recherche phonétique de repli.
+_WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
+
+
+def _grammar_key(bad: str, good: str) -> str:
+    """Identifiant stable d'une suggestion grammaticale (sans casse ni accents).
+
+    Sert à mémoriser les refus : « Ok » → « OK » et « ok » → « OK » sont le même
+    correctif, même si le texte dicté change de casse d'un souffle à l'autre.
+    """
+    def folded(value: str) -> str:
+        decomposed = unicodedata.normalize("NFKD", (value or "").casefold())
+        return " ".join(
+            "".join(ch for ch in part if not unicodedata.combining(ch))
+            for part in decomposed.split()
+        )
+
+    return f"{folded(bad)}\t{folded(good)}"
 
 
 class CorrectionMixin:
@@ -29,16 +51,115 @@ class CorrectionMixin:
         if reader is not None and hasattr(reader, "target_hwnd"):
             reader.target_hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
 
+    def _is_own_window(self, hwnd: int) -> bool:
+        """Vrai si `hwnd` appartient à Phénix (HUD, correction, épellation).
+
+        Une fenêtre Phénix est toujours au premier plan : sans ce filtre, un clic
+        sur le bouton « Corriger ça » mémorisait le HUD comme cible, puis la
+        correction s'insérait dans le champ au lieu du document (retour 05/12).
+        """
+        if not hwnd:
+            return True
+        hud = getattr(self, "hud", None)
+        if hud is None:
+            return False
+        for window in (
+            hud,
+            getattr(hud, "correction_window", None),
+            getattr(hud, "spelling_window", None),
+        ):
+            try:
+                if window is not None and int(window.winId()) == hwnd:
+                    return True
+            except (OSError, RuntimeError, AttributeError):
+                continue
+        return False
+
     def _remember_correction_target(self) -> None:
-        """Mémorise la fenêtre active comme cible de la correction (une seule copie de ce boilerplate)."""
+        """Mémorise la vraie fenêtre cible (jamais une fenêtre de Phénix)."""
         try:
             fg = int(user32.GetForegroundWindow() or 0)
-            hud_hwnd = int(self.hud.winId()) if self.hud is not None else 0
-            if fg and fg != hud_hwnd:
+            if fg and not self._is_own_window(fg):
                 self._correction_target_hwnd = fg
         except (OSError, RuntimeError, AttributeError):
             # Le HWND peut être indisponible au moment du clic.
             pass
+
+    def _update_reader_target_from_foreground(self) -> None:
+        """Donne au lecteur UIA le HWND de la fenêtre réellement active avant dictée.
+
+        Sans cela, `target_reader.target_hwnd` reste 0 pendant la dictée : le
+        lecteur retombe sur le HUD et ne voit jamais le texte tapé par l'utilisateur.
+        """
+        reader = getattr(self, "target_reader", None)
+        if reader is None or not hasattr(reader, "target_hwnd"):
+            return
+        try:
+            fg = int(user32.GetForegroundWindow() or 0)
+        except OSError:
+            return
+        if fg and not self._is_own_window(fg):
+            reader.target_hwnd = fg
+
+    def _grammar_fixes(self) -> list[tuple[str, str, int, str]]:
+        """Construit les correctifs grammatices encore acceptés pour la phrase en cours.
+
+        Chaque entrée est `(libellé, texte corrigé, nombre de souffles, clé de refus)`.
+        Deux garde-fous issus du terrain 05/12 :
+          1. une suggestion identique à l'original (à la casse près) est écartée ;
+          2. l'application est limitée au dernier souffle quand l'erreur y est,
+             afin de ne pas réécrire toute la phrase avec une majuscule initiale.
+        """
+        rejected = getattr(self, "_rejected_grammar", set())
+        context, segments = self.shadow_buffer.current_sentence()
+        issues = self.grammar_checker.check(context)
+        # Décalage cumulé de chaque souffle dans la phrase (pour cibler le dernier).
+        offsets: list[tuple[int, int]] = []
+        cursor = 0
+        for segment in segments:
+            length = len(segment.injected_text)
+            offsets.append((cursor, cursor + length))
+            cursor += length
+        fixes: list[tuple[str, str, int, str]] = []
+        for issue in issues[:3]:
+            if not issue.suggestions:
+                continue
+            bad = context[issue.start : issue.end]
+            good = issue.suggestions[0]
+            key = _grammar_key(bad, good)
+            if key in rejected or key.split("\t")[0] == key.split("\t")[1]:
+                # Déjà refusé, ou simple variation de casse (« Ok » → « OK ») :
+                # l'utilisateur a jugé ces propositions sans intérêt.
+                continue
+            corrected = context[: issue.start] + good + context[issue.end :]
+            count = max(1, len(segments))
+            for index, (start, end) in enumerate(offsets):
+                if start <= issue.start and issue.end <= end and index == len(offsets) - 1:
+                    # Erreur entièrement dans le dernier souffle : on ne remplace
+                    # que lui, en conservant son espace initial et sa casse.
+                    seg_text = segments[index].injected_text
+                    corrected = (
+                        seg_text[: issue.start - start] + good + seg_text[issue.end - start :]
+                    )
+                    count = 1
+                    break
+            fixes.append((f"🔧 {bad} → {good}", corrected, count, key))
+        return fixes
+
+    def reject_grammar_fix(self, key: str) -> None:
+        """Refuse une suggestion grammaticale pour cette session, sans rouvrir la fenêtre."""
+        rejected = getattr(self, "_rejected_grammar", None)
+        if rejected is None:
+            rejected = set()
+            self._rejected_grammar = rejected
+        rejected.add(key)
+        self.injection_logger.log_action("grammar_rejected", key=key)
+        hide = getattr(self.hud, "reject_grammar", None)
+        if hide is not None:
+            hide(key)
+        self.hud.set_transcript(
+            "[Suggestion grammaticale refusée — elle ne sera plus proposée]", 0.0
+        )
 
     def open_correction_for_last(self) -> None:
         """Ouvre le volet de correction sur le dernier segment dicté."""
@@ -66,23 +187,15 @@ class CorrectionMixin:
             self.injection_logger.log_action("target_text_read_failed", error=repr(e))
         # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le
         # chemin chaud de la dictée) et ne propose que des pistes à valider.
-        grammar_hint = ""
-        grammar_fixes: list[tuple[str, str, int]] = []
+        grammar_fixes: list[tuple[str, str, int, str]] = []
         try:
-            context, sentence_segments = self.shadow_buffer.current_sentence()
-            issues = self.grammar_checker.check(context)
-            hints = []
-            for issue in issues[:3]:
-                if not issue.suggestions:
-                    continue
-                bad = context[issue.start : issue.end]
-                good = issue.suggestions[0]
-                hints.append(f"« {bad} » → « {good} »")
-                corrected = context[: issue.start] + good + context[issue.end :]
-                grammar_fixes.append((f"🔧 {bad} → {good}", corrected, len(sentence_segments)))
-            grammar_hint = " · ".join(hints)
-            self.injection_logger.log_action("grammar_check", issues=len(issues), hint=grammar_hint)
+            grammar_fixes = self._grammar_fixes()
+            grammar_hint = " · ".join(fix[0] for fix in grammar_fixes)
+            self.injection_logger.log_action(
+                "grammar_check", issues=len(grammar_fixes), hint=grammar_hint
+            )
         except Exception as e:
+            grammar_hint = ""
             self.injection_logger.log_action("grammar_check_failed", error=repr(e))
         self.hud.show_correction_panel(
             last.injected_text,
@@ -95,6 +208,11 @@ class CorrectionMixin:
 
     def apply_grammar_replacement(self, new_text: str, count: int) -> None:
         """Applique une suggestion grammaticale : remplace les `count` souffles de la phrase."""
+        # Le bouton est cliqué depuis la fenêtre de correction : sans retour au
+        # document, SendInput écrirait dans le champ du HUD (retour 05/12).
+        restore = getattr(self, "_restore_correction_target_focus", None)
+        if restore is not None:
+            restore()
         old, seg = self.shadow_buffer.replace_last_n(new_text, count, discard_audio=False)
         self.injection_logger.log_action(
             "grammar_replacement_applied",
@@ -115,10 +233,16 @@ class CorrectionMixin:
     def _refresh_correction_after_apply(self) -> None:
         """Ne réouvre la fenêtre que s'il reste un correctif grammatical à proposer."""
         try:
-            context, _segments = self.shadow_buffer.current_sentence()
-            issues = self.grammar_checker.check(context)
-            if not any(issue.suggestions for issue in issues):
-                return
+            fixes_helper = getattr(self, "_grammar_fixes", None)
+            if fixes_helper is not None:
+                if not fixes_helper():
+                    # Plus aucun correctif accepté (tout a été appliqué ou refusé).
+                    return
+            else:
+                context, _segments = self.shadow_buffer.current_sentence()
+                issues = self.grammar_checker.check(context)
+                if not any(issue.suggestions for issue in issues):
+                    return
         except Exception:
             # En cas d'erreur, on ne réouvre pas : mieux vaut ne pas importuner.
             return
@@ -190,18 +314,24 @@ class CorrectionMixin:
             return
         replacement = last.alternatives[idx]
         self._remember_correction_target()
+        was_open = bool(getattr(self, "_correction_open", False))
         self._correction_open = True
         self._pending_correction_text = replacement
-        self.hud.show_correction_panel(
-            last.injected_text,
-            last.alternatives[:9],
-            learn_enabled=self._learn_on_correction,
-        )
+        if not was_open:
+            self.hud.show_correction_panel(
+                last.injected_text,
+                last.alternatives[:9],
+                learn_enabled=self._learn_on_correction,
+            )
+        # Ne pas rouvrir un panneau déjà affiché : `open_panel` réécrit le champ
+        # avec le texte source et obligeait à recliquer le choix, puis à appuyer
+        # DEUX fois sur [Appliquer la correction] (retour 05/12).
         self.hud.set_correction_edit_text(replacement, cursor=len(replacement))
+        self.hud.set_grammar_enabled(False)
         self.hud.set_transcript(
             replacement,
             0.0,
-            f"[Alternative {choice_1_based} proposée dans le champ — validez pour insérer]",
+            f"[Alternative {choice_1_based} proposée — un seul clic sur « Appliquer » suffit]",
         )
         self.injection_logger.log_action(
             "correction_choice_proposed",
@@ -381,14 +511,31 @@ class CorrectionMixin:
             # X désigne alors un texte déjà dicté, présent dans le ShadowBuffer.
             context, segments = self.shadow_buffer.current_sentence()
             needle = target.strip().casefold()
-            haystack = context.casefold()
-            start = -1
-            for _ in range(max(1, occurrence or 1)):
-                start = haystack.find(needle, start + 1)
-                if start < 0:
-                    break
+            # Correspondance sur des mots entiers : « son » ne doit pas être
+            # trouvé à l'intérieur de « sont » (retour terrain 05/12).
+            exact = re.compile(rf"(?<!\w){re.escape(needle)}(?!\w)", re.IGNORECASE)
+            matches = list(exact.finditer(context)) if needle else []
+            start = end = -1
+            if matches:
+                index = max(0, min(occurrence or 1, len(matches)) - 1)
+                start, end = matches[index].span()
+            matched_word = ""
+            if start < 0 and needle:
+                # Repli phonétique (retour 05/12) : « Corriger son » doit
+                # trouver « sont » dans le texte dicté, même si l'orthographe
+                # diffère. Aucun remplacement silencieux : le mot trouvé est
+                # affiché dans le volet avant validation.
+                for match in _WORD_RE.finditer(context):
+                    if are_homophones(match.group(0), target.strip()):
+                        start, end = match.span()
+                        matched_word = match.group(0)
+                        break
             if start >= 0:
-                end = start + len(needle)
+                if end < 0:
+                    end = start + len(needle)
+                restore = getattr(self, "_restore_correction_target_focus", None)
+                if restore is not None:
+                    restore()
                 cursor = 0
                 count = 0
                 for seg in segments:
@@ -396,21 +543,26 @@ class CorrectionMixin:
                     if cursor < end and cursor + length > start:
                         count += 1
                     cursor += length
-                self._shadow_correction = (count, context, target)
+                found_text = context[start:end]
+                self._shadow_correction = (count, context, found_text)
                 self._correction_open = True
-                self._pending_correction_text = context[start:end]
+                self._pending_correction_text = found_text
                 self.hud.show_correction_panel(
-                    context[start:end], [], learn_enabled=self._learn_on_correction
+                    found_text, [], learn_enabled=self._learn_on_correction
                 )
                 self.injection_logger.log_action(
                     "correction_target_found",
                     target=target,
+                    found=found_text,
                     count=count,
-                    source="shadow",
+                    source="shadow-phonetic" if matched_word else "shadow",
                 )
-                self.hud.set_transcript(
-                    f"[Trouvé dans le texte dicté — {count} souffle(s)]", 0.0
+                message = (
+                    f"[Recherche phonétique : « {target} » → « {found_text} » — {count} souffle(s)]"
+                    if matched_word
+                    else f"[Trouvé dans le texte dicté — {count} souffle(s)]"
                 )
+                self.hud.set_transcript(message, 0.0)
                 return
             self.hud.set_transcript(f"[Texte « {target} » introuvable]", 0.0)
             self.injection_logger.log_action("correction_target_not_found", target=target)
@@ -433,6 +585,11 @@ class CorrectionMixin:
 
     def _perform_replacement(self, new_text: str, learn: bool) -> None:
         """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
+        # Toutes les branches (ShadowBuffer, UIA, souffle simple) écrivent via
+        # SendInput : le focus doit TOUJOURS être rendu au document avant.
+        restore = getattr(self, "_restore_correction_target_focus", None)
+        if restore is not None:
+            restore()
         shadow = getattr(self, "_shadow_correction", None)
         if shadow is not None:
             count, context, old_target = shadow
@@ -457,8 +614,7 @@ class CorrectionMixin:
             self._close_correction_bar()
             self.hud.set_transcript(new_text, 0.0, "[Correction appliquée dans le document]")
             return
-        # Si l'utilisateur a édité manuellement dans le HUD, redonner le focus à la fenêtre cible avant d'envoyer Backspace/texte
-        self._restore_correction_target_focus()
+        # Le focus a déjà été restauré en entrée de méthode.
         self.hud.hide_symbol_choice()
         old_seg, _ = self.shadow_buffer.replace_last(new_text, discard_audio=not learn)
         self._close_correction_bar()

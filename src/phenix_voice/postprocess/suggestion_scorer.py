@@ -17,6 +17,19 @@ from pathlib import Path
 from typing import Callable
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
+_EMAIL_RE = re.compile(r"\S*@\S+|\bwww\.\S+|\bhttps?://\S+", re.IGNORECASE)
+_DIGIT_RE = re.compile(r"\d+")
+
+# Mots-outils que le score contextuel ne doit JAMAIS remplacer tout seul.
+# Retour terrain 05/12 : le classement changeait « est » en « et » et « une »
+# en « UN » parce que ces formes sont fréquentes dans le contexte. Un mot-outil
+# mal reconnu doit passer par la fenêtre de correction, pas par le rerank.
+_FUNCTION_WORDS = frozenset(
+    """a à au aux avec ce ces cette ces dans de des du en et est ete été sont son sa ses
+    je j il elle on nous vous ils elles le la les leur leurs ma mes mon mes ne pas ni ou
+    oui que qui quoi pour par sur sous un une des vos ton ta tes se sa son sans plus me te
+    y ai as avons avez ont etait étaient etant ayant etre être""".split()
+)
 
 
 def _key(text: str) -> str:
@@ -94,6 +107,36 @@ def score_candidate(
     )
 
 
+def _has_protected_change(base: str, candidate: str) -> bool:
+    """Vrai si l'alternative modifie un élément que le rerank ne doit pas toucher.
+
+    Garde-fous issus du retour terrain 05/12 : adresses e-mail/URL, suites de
+    chiffres, mots-outils et passage de la casse Usuelle à LA CASSE MAJUSCULE.
+    Le classement peut proposer ces changements dans la fenêtre de correction ;
+    il ne doit jamais les appliquer tout seul à la dictée directe.
+    """
+    base_emails = {m.group(0).casefold() for m in _EMAIL_RE.finditer(base)}
+    cand_emails = {m.group(0).casefold() for m in _EMAIL_RE.finditer(candidate)}
+    if base_emails or cand_emails:
+        if base_emails != cand_emails:
+            return True
+    if _DIGIT_RE.findall(base) != _DIGIT_RE.findall(candidate):
+        return True
+    base_words = [w.casefold() for w in _words(base)]
+    cand_words = [w.casefold() for w in _words(candidate)]
+    for word in set(base_words) ^ set(cand_words):
+        if word in _FUNCTION_WORDS:
+            return True
+    # « Une » → « UN » : même mot à la casse près, mais changement radical de
+    # graphie (majuscules) ; on refuses ce type de transformation silencieuse.
+    for before, after in zip(base_words, cand_words):
+        if before and after and before[0].isupper() != after[0].isupper():
+            return True
+        if before.isalpha() and after.isalpha() and before.isupper() != after.isupper():
+            return True
+    return False
+
+
 def choose_best_text(
     text: str,
     alternatives: list[str],
@@ -103,14 +146,20 @@ def choose_best_text(
     is_valid: Callable[[str], bool],
     frequencies: Counter[str] | None = None,
     language_model: object | None = None,
-    margin: float = 0.05,
+    margin: float = 0.12,
 ) -> tuple[str, bool]:
     """Choisi une alternative en dictée directe si elle dépasse largement le texte du STT.
 
     Sécurité : le texte principal gagne les égalités ; on ne remplace jamais
-    avec un mot inconnu du dictionnaire personnel/français.
+    avec un mot inconnu du dictionnaire personnel/français, ni un mot-outil,
+    ni une adresse, ni un changement de casse (retour terrain 05/12). La marge
+    est passée de 0,05 à 0,12 après les remplacements erronés « est » → « et ».
     """
-    candidates = [text] + [alt for alt in (alternatives or []) if alt and alt != text]
+    candidates = [text] + [
+        alt
+        for alt in (alternatives or [])
+        if alt and alt != text and not _has_protected_change(text, alt)
+    ]
     if len(candidates) < 2:
         return text, False
     scored = [

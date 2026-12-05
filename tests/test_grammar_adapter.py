@@ -10,6 +10,7 @@ import numpy as np
 
 from phenix_voice.main import PhenixVoiceController
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer, ShadowSegment
+from phenix_voice.services.correction import _grammar_key
 from phenix_voice.postprocess.grammar import (
     GrammalecteChecker,
     GrammarIssue,
@@ -215,6 +216,37 @@ def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
     assert scheduled == []  # aucun correctif grammatical -> pas de réouverture
 
 
+def test_correctif_grammatical_refuse_n_est_plus_propose():
+    """Le bouton « Refuser » mémorise la paire pour ne pas rouvrir la fenêtre."""
+    issue = GrammarIssue(start=12, end=19, message="Accord", suggestions=("trouvé",))
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: ("je n'ai pas trouvez", [SimpleNamespace(injected_text="je n'ai pas trouvez")])
+        ),
+        grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
+        _rejected_grammar={_grammar_key("trouvez", "trouvé")},
+    )
+    assert PhenixVoiceController._grammar_fixes(ctrl) == []
+
+
+def test_correctif_grammatical_limite_au_dernier_souffle():
+    """Une faute dans le dernier souffle ne réécrit pas toute la phrase."""
+    issue = GrammarIssue(start=18, end=25, message="Accord", suggestions=("trouvé",))
+    segments = [
+        SimpleNamespace(injected_text=" Déjà "),
+        SimpleNamespace(injected_text="je n'ai pas trouvez"),
+    ]
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(current_sentence=lambda: (" Déjà je n'ai pas trouvez", segments)),
+        grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
+        _rejected_grammar=set(),
+    )
+    fixes = PhenixVoiceController._grammar_fixes(ctrl)
+    assert len(fixes) == 1
+    assert fixes[0][1] == "je n'ai pas trouvé"
+    assert fixes[0][2] == 1
+
+
 def test_reouverture_uniquement_s_il_reste_un_correctif(monkeypatch):
     scheduled: list[tuple] = []
     monkeypatch.setattr(
@@ -297,6 +329,37 @@ def test_corriger_x_replie_sur_le_texte_dicté():
     PhenixVoiceController.correct_target(ctrl, "tester", 0)
     assert shown and shown[0][0] == "tester"
     assert ctrl._shadow_correction[0] == 1
+
+
+def test_corriger_x_trouve_un_homophone_du_texte_dicté():
+    """« Corriger son » doit trouver « sont » même si l'orthographe diffère."""
+    shown: list[tuple] = []
+    logs: list[tuple] = []
+    ctrl = SimpleNamespace(
+        target_reader=SimpleNamespace(find=lambda _t: [], target_hwnd=0),
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: (
+                "je suis sont ami",
+                [SimpleNamespace(injected_text="je suis sont ami")],
+            )
+        ),
+        _learn_on_correction=True,
+        hud=SimpleNamespace(
+            show_correction_panel=lambda *a, **k: shown.append(a),
+            set_transcript=lambda *_a: None,
+        ),
+        injection_logger=SimpleNamespace(
+            log_action=lambda action, **kw: logs.append((action, kw))
+        ),
+    )
+    ctrl._bind_reader_target = lambda: None
+    ctrl._restore_correction_target_focus = lambda: None
+    PhenixVoiceController.correct_target(ctrl, "son", 0)
+    assert shown and shown[0][0] == "sont"
+    assert any(
+        action == "correction_target_found" and kw.get("source") == "shadow-phonetic"
+        for action, kw in logs
+    )
 
 
 def test_boutons_grammaire_desactives_tant_que_la_saisie_n_est_pas_validee():
