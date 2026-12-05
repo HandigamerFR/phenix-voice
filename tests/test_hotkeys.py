@@ -106,8 +106,10 @@ def test_toggle_mute_and_sleep_accept_the_hotkey_kwarg_without_typeerror() -> No
     fake._normalize_source_arg = lambda value: PhenixVoiceController._normalize_source_arg(
         fake, value
     )
-    fake.set_sleep_state = lambda sleeping, source="voice", **kw: PhenixVoiceController.set_sleep_state(
-        fake, sleeping, source, **kw
+    fake.set_sleep_state = (
+        lambda sleeping, source="voice", **kw: PhenixVoiceController.set_sleep_state(
+            fake, sleeping, source, **kw
+        )
     )
 
     # Meme chemin d'appel que hotkeys.py (source + key en mots-cles).

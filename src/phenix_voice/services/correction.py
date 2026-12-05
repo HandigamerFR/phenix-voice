@@ -32,6 +32,7 @@ def _grammar_key(bad: str, good: str) -> str:
     Sert à mémoriser les refus : « Ok » → « OK » et « ok » → « OK » sont le même
     correctif, même si le texte dicté change de casse d'un souffle à l'autre.
     """
+
     def folded(value: str) -> str:
         decomposed = unicodedata.normalize("NFKD", (value or "").casefold())
         return " ".join(
@@ -475,17 +476,13 @@ class CorrectionMixin:
         if wanted in {"le profil", "profil", "le dernier", "dernier", "ça"}:
             chosen = infos[0]  # list_snapshots renvoie du plus récent au plus ancien
         else:
-            chosen = next(
-                (info for info in infos if info.name.casefold() == wanted), None
-            )
+            chosen = next((info for info in infos if info.name.casefold() == wanted), None)
         if chosen is None:
             self.hud.set_transcript(f"[Snapshot « {name} » introuvable]", 0.0)
             self.injection_logger.log_action("profile_restore_not_found", name=name)
             return
         ok = self.snapshot_manager.restore_snapshot(chosen.name)
-        self.injection_logger.log_action(
-            "profile_restored", name=chosen.name, ok=ok
-        )
+        self.injection_logger.log_action("profile_restored", name=chosen.name, ok=ok)
         self.hud.set_transcript(
             f"[Profil restauré depuis « {chosen.name} »]" if ok else "[Restauration échouée]",
             0.0,
@@ -608,9 +605,7 @@ class CorrectionMixin:
             # touche pas au ShadowBuffer, la source est le texte cible UIA.
             ok = self.target_reader.replace(span, new_text)
             self._uia_correction_span = None
-            self.injection_logger.log_action(
-                "uia_replacement_applied", ok=ok, text=new_text
-            )
+            self.injection_logger.log_action("uia_replacement_applied", ok=ok, text=new_text)
             self._close_correction_bar()
             self.hud.set_transcript(new_text, 0.0, "[Correction appliquée dans le document]")
             return
@@ -704,9 +699,7 @@ class CorrectionMixin:
     def _snapshot_then_save(self, audio_pcm, heard_text: str, corrected_text: str) -> None:
         """Snapshots AVANT l'apprentissage : ordre anti-dérive, exécuté hors thread GUI."""
         self.snapshot_manager.create_snapshot("avant_correction")
-        self._save_learned_correction_sample(
-            audio_pcm, heard_text, corrected_text, kind="acoustic"
-        )
+        self._save_learned_correction_sample(audio_pcm, heard_text, corrected_text, kind="acoustic")
 
     def _save_learned_correction_sample(
         self,

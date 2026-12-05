@@ -107,6 +107,7 @@ class UIAReader:
             return None
         # Descente limitée : au-delà de 6 niveaux, le coût UIA devient prohibitif.
         try:
+
             def is_document(candidate: Any, _depth: int) -> bool:
                 control_type = getattr(candidate, "ControlType", None)
                 return control_type in (

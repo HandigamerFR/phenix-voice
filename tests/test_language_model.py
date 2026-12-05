@@ -22,9 +22,7 @@ def test_une_phrase_validee_augmente_le_score(tmp_path):
 def test_seules_les_corrections_validees_sont_lues(tmp_path):
     corrections = tmp_path / "corrections_log.jsonl"
     injections = tmp_path / "trace.jsonl"
-    corrections.write_text(
-        '{"corrected_text":"une phrase dictee"}\n', encoding="utf-8"
-    )
+    corrections.write_text('{"corrected_text":"une phrase dictee"}\n', encoding="utf-8")
     injections.write_text(
         '{"action":"replace_last_inject","text":" une autre phrase"}\n'
         '{"action":"inject_text","text":" texte brut avec faute"}\n',

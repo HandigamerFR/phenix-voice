@@ -162,15 +162,15 @@ def test_effacement_utilise_la_longueur_reelle_et_journalise_l_ecart():
     buf._action_logger = lambda action, **kw: logs.append((action, kw))
     buf.replace_last_n(" bonjour le monde", 1)
     assert ("bs", 8) in buf.sent
-    assert any(a == "backspace_count_mismatch" and d["stored"] == 7 and d["actual"] == 8 for a, d in logs)
+    assert any(
+        a == "backspace_count_mismatch" and d["stored"] == 7 and d["actual"] == 8 for a, d in logs
+    )
 
 
 def test_application_de_la_correction_grammaticale_est_journalisee(monkeypatch):
     logs: list[tuple] = []
     transcript: list[tuple] = []
-    monkeypatch.setattr(
-        "phenix_voice.services.correction.QTimer.singleShot", lambda _ms, _cb: None
-    )
+    monkeypatch.setattr("phenix_voice.services.correction.QTimer.singleShot", lambda _ms, _cb: None)
     ctrl = SimpleNamespace(
         shadow_buffer=SimpleNamespace(
             replace_last_n=lambda text, count, discard_audio=False: (
@@ -209,7 +209,9 @@ def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
         shadow_buffer=SimpleNamespace(current_sentence=lambda: ("texte corrigé", [])),
         grammar_checker=SimpleNamespace(check=lambda _text: []),
     )
-    ctrl._refresh_correction_after_apply = lambda: PhenixVoiceController._refresh_correction_after_apply(ctrl)
+    ctrl._refresh_correction_after_apply = (
+        lambda: PhenixVoiceController._refresh_correction_after_apply(ctrl)
+    )
     PhenixVoiceController.apply_manual_correction(ctrl, "  correction écrite  ")
     assert performed == [("correction écrite", True)]
     assert ctrl._pending_correction_text == "correction écrite"
@@ -221,7 +223,10 @@ def test_correctif_grammatical_refuse_n_est_plus_propose():
     issue = GrammarIssue(start=12, end=19, message="Accord", suggestions=("trouvé",))
     ctrl = SimpleNamespace(
         shadow_buffer=SimpleNamespace(
-            current_sentence=lambda: ("je n'ai pas trouvez", [SimpleNamespace(injected_text="je n'ai pas trouvez")])
+            current_sentence=lambda: (
+                "je n'ai pas trouvez",
+                [SimpleNamespace(injected_text="je n'ai pas trouvez")],
+            )
         ),
         grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
         _rejected_grammar={_grammar_key("trouvez", "trouvé")},
@@ -237,7 +242,9 @@ def test_correctif_grammatical_limite_au_dernier_souffle():
         SimpleNamespace(injected_text="je n'ai pas trouvez"),
     ]
     ctrl = SimpleNamespace(
-        shadow_buffer=SimpleNamespace(current_sentence=lambda: (" Déjà je n'ai pas trouvez", segments)),
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: (" Déjà je n'ai pas trouvez", segments)
+        ),
         grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
         _rejected_grammar=set(),
     )
@@ -269,9 +276,7 @@ def test_forme_orale_apprend_aussi_la_regle_mot_a_mot():
     learned: list[tuple] = []
     reloaded: list[bool] = []
     ctrl = SimpleNamespace(
-        shadow_buffer=SimpleNamespace(
-            last_segment=ShadowSegment("bergune", "bergune", 1)
-        ),
+        shadow_buffer=SimpleNamespace(last_segment=ShadowSegment("bergune", "bergune", 1)),
         processor=SimpleNamespace(
             spoken_forms=SimpleNamespace(
                 add=lambda _h, _w: True, last_recorded=("bergune", "berghine")
@@ -299,9 +304,7 @@ def test_restoration_du_profil_est_journalisee():
             restore_snapshot=lambda name: restored.append(name) or True,
         ),
         hud=SimpleNamespace(set_transcript=lambda *_a: None),
-        injection_logger=SimpleNamespace(
-            log_action=lambda action, **kw: logs.append((action, kw))
-        ),
+        injection_logger=SimpleNamespace(log_action=lambda action, **kw: logs.append((action, kw))),
     )
     PhenixVoiceController.restore_profile_snapshot(ctrl, "le profil")
     assert restored == ["avant_correction"]
@@ -315,7 +318,10 @@ def test_corriger_x_replie_sur_le_texte_dicté():
         shadow_buffer=SimpleNamespace(
             current_sentence=lambda: (
                 "Je vais tester",
-                [SimpleNamespace(injected_text="Je vais "), SimpleNamespace(injected_text="tester")],
+                [
+                    SimpleNamespace(injected_text="Je vais "),
+                    SimpleNamespace(injected_text="tester"),
+                ],
             )
         ),
         _learn_on_correction=True,
@@ -348,9 +354,7 @@ def test_corriger_x_trouve_un_homophone_du_texte_dicté():
             show_correction_panel=lambda *a, **k: shown.append(a),
             set_transcript=lambda *_a: None,
         ),
-        injection_logger=SimpleNamespace(
-            log_action=lambda action, **kw: logs.append((action, kw))
-        ),
+        injection_logger=SimpleNamespace(log_action=lambda action, **kw: logs.append((action, kw))),
     )
     ctrl._bind_reader_target = lambda: None
     ctrl._restore_correction_target_focus = lambda: None
@@ -368,9 +372,7 @@ def test_boutons_grammaire_desactives_tant_que_la_saisie_n_est_pas_validee():
         _correction_open=True,
         _spelling_mode=False,
         _pending_correction_text="",
-        shadow_buffer=SimpleNamespace(
-            last_segment=SimpleNamespace(injected_text="texte initial")
-        ),
+        shadow_buffer=SimpleNamespace(last_segment=SimpleNamespace(injected_text="texte initial")),
         hud=SimpleNamespace(
             set_grammar_enabled=enabled.append,
             set_spelling_text=lambda *_a: None,

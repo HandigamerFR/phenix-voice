@@ -17,9 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--limit", type=int, default=10, help="nombre de cas récents à retenir"
-    )
+    parser.add_argument("--limit", type=int, default=10, help="nombre de cas récents à retenir")
     parser.add_argument(
         "--out",
         type=Path,
@@ -55,9 +53,7 @@ def main() -> int:
 
     selected = samples[-args.limit :]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(
-        json.dumps(selected, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    args.out.write_text(json.dumps(selected, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(selected)} cas écrits dans {args.out}")
     for case in selected:
         print(f"  {case['wav']} -> {case['expected'][:80]!r}")

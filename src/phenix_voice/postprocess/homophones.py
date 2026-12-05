@@ -187,9 +187,7 @@ def merge_homophone_alternatives(
     """Hypothèses STT/accords d'abord, puis au plus `max_homophone` homophones."""
     merged: list[str] = []
     seen: set[str] = set()
-    chain = list(alternatives or []) + homophone_variants(
-        text, max_variants=max_homophone
-    )
+    chain = list(alternatives or []) + homophone_variants(text, max_variants=max_homophone)
     for alt in chain:
         key = (alt or "").strip().casefold()
         if not key or key in seen:

@@ -32,9 +32,7 @@ def tone(seconds: float = 1.0) -> np.ndarray:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segments", type=int, default=8)
-    parser.add_argument(
-        "--out", type=Path, default=ROOT / "logs" / "bench_hw.json"
-    )
+    parser.add_argument("--out", type=Path, default=ROOT / "logs" / "bench_hw.json")
     args = parser.parse_args()
 
     engine = WhisperDirectMLEngine()
@@ -66,9 +64,7 @@ def main() -> int:
         "samples": samples,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     md = args.out.with_suffix(".md")
     md.write_text(
         "# Benchmark transcription\n\n"

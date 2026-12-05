@@ -135,9 +135,7 @@ class ShadowBuffer:
                 # reste une lettre dans le document ("mot en double", 02/12).
                 total_bs += sum(1 for ch in seg.injected_text if ch != "\r")
             if total_bs != stored_bs:
-                self._log_action(
-                    "backspace_count_mismatch", stored=stored_bs, actual=total_bs
-                )
+                self._log_action("backspace_count_mismatch", stored=stored_bs, actual=total_bs)
             if total_bs > 0:
                 self._send_backspaces(total_bs)
             # Injecte la version corrigée dans la fenêtre cible, comme une dictée normale.

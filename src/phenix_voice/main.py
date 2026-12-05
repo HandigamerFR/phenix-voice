@@ -477,9 +477,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 if not self.is_sleeping:
                     self.hud.set_state(MicState.TRANSCRIBING)
 
-                fp_match = acoustic_match_for_mode(
-                    self.protector, segment, self._spelling_mode
-                )
+                fp_match = acoustic_match_for_mode(self.protector, segment, self._spelling_mode)
                 # Issue #25 : le texte du document cible (lu via UIA, sans OCR)
                 # est ajouté AVANT la transcription — comme Dragon, on profite
                 # du mot précédent pour écrire le suivant directement juste.
@@ -545,9 +543,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 frequencies = load_choice_frequencies()
                 if fp_match is None and arbitrated.ranked_alternatives:
                     context_text = " ".join(
-                        part
-                        for part in (prompt_ctx, target.text if target else "")
-                        if part
+                        part for part in (prompt_ctx, target.text if target else "") if part
                     )
                     chosen, changed = choose_best_text(
                         arbitrated.best_text,
@@ -1112,7 +1108,9 @@ def _handle_dictation(
                 # Le moteur phonémique local ne touche pas au texte écrit.
                 seg_alternatives = merge_homophone_alternatives(inject_text, seg_alternatives)
                 seg_alternatives = filter_alternatives(
-                    seg_alternatives, self.grammar_checker.is_valid, personal
+                    seg_alternatives,
+                    ctrl.grammar_checker.is_valid,
+                    load_personal_vocabulary(),
                 )
             if not show_symbol_popup:
                 # Une popup de symbole éventuellement ouverte sur un segment précédent est obsolète.
@@ -1223,15 +1221,11 @@ _COMMAND_HANDLERS = {
 }
 
 
-def _handle_command(
-    ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any
-) -> None:
+def _handle_command(ctrl: Any, processed: Any, result: Any, segment: Any, arbitrated: Any) -> None:
     """Dispatche une commande paramétrée vers son handler (table, pas d'enum)."""
     handler = _COMMAND_HANDLERS.get(processed.command_name)
     if handler is None:
-        ctrl.injection_logger.log_action(
-            "unknown_command", name=processed.command_name
-        )
+        ctrl.injection_logger.log_action("unknown_command", name=processed.command_name)
         return
     handler(ctrl, processed)
 

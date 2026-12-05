@@ -38,7 +38,9 @@ def test_uia_reader_lit_la_valeur_du_controle_focalise(monkeypatch):
     )
     result = UIAReader().read()
     assert result == TargetText(
-        text="Bonjour le monde", caret=len("Bonjour le monde"), window="Dicté de test.txt - Notepad++"
+        text="Bonjour le monde",
+        caret=len("Bonjour le monde"),
+        window="Dicté de test.txt - Notepad++",
     )
 
 
@@ -123,9 +125,7 @@ def test_uia_trouve_occurrences_et_remplace(monkeypatch):
         GetFocusedControl=lambda: control,
         ControlFromHandle=lambda hwnd: control,
     )
-    monkeypatch.setitem(
-        sys.modules, "uiautomation", fake
-    )
+    monkeypatch.setitem(sys.modules, "uiautomation", fake)
     reader = UIAReader()
     reader.target_hwnd = 12345
     spans = reader.find("alpha")

@@ -23,9 +23,7 @@ def test_async_writer_ecrit_les_lignes_dans_l_ordre(tmp_path):
 
 
 def test_session_trace_est_asynchrone(tmp_path):
-    logger = SessionTraceLogger(
-        audio_dir=tmp_path / "audio", log_path=tmp_path / "trace.jsonl"
-    )
+    logger = SessionTraceLogger(audio_dir=tmp_path / "audio", log_path=tmp_path / "trace.jsonl")
     ts = logger.log(None, "bonjour", "bonjour", "dictation", " Bonjour")
     assert ts is not None
     logger.close()
@@ -34,9 +32,7 @@ def test_session_trace_est_asynchrone(tmp_path):
 
 
 def test_injection_trace_est_asynchrone(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        snapshot_module, "_get_foreground_window_info", lambda: (0, "")
-    )
+    monkeypatch.setattr(snapshot_module, "_get_foreground_window_info", lambda: (0, ""))
     logger = InjectionTraceLogger(log_path=tmp_path / "inject.jsonl", session_id="test")
     logger.log_action("inject_text", text="bonjour")
     logger.close()

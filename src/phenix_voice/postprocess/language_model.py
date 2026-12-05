@@ -85,7 +85,7 @@ class LocalLanguageModel:
 
     def observe(self, text: str) -> None:
         """Apprend une phrase validée : comptage de mots et de paires consécutives."""
-        words = [ _key(w) for w in tokens(text) ]
+        words = [_key(w) for w in tokens(text)]
         for word in words:
             self.unigrams[word] = self.unigrams.get(word, 0) + 1
         for a, b in zip(words, words[1:]):

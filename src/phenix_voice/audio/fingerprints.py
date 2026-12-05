@@ -84,9 +84,7 @@ def dtw_cosine_distance(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
             continue
         i = np.arange(i_start, i_end + 1)
         j = diag - i
-        best = np.minimum(
-            np.minimum(dtw[i - 1, j], dtw[i, j - 1]), dtw[i - 1, j - 1]
-        )
+        best = np.minimum(np.minimum(dtw[i - 1, j], dtw[i, j - 1]), dtw[i - 1, j - 1])
         dtw[i, j] = cost[i - 1, j - 1] + best
 
     # Normalisation par la longueur théorique du chemin (n + m) : des segments
@@ -106,9 +104,7 @@ def _dtw_cosine_distance_legacy(seq_a: np.ndarray, seq_b: np.ndarray) -> float:
     dtw[0, 0] = 0.0
     for i in range(1, n + 1):
         for j in range(1, m + 1):
-            dtw[i, j] = cost[i - 1, j - 1] + min(
-                dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1]
-            )
+            dtw[i, j] = cost[i - 1, j - 1] + min(dtw[i - 1, j], dtw[i, j - 1], dtw[i - 1, j - 1])
     return float(dtw[n, m] / (n + m))
 
 

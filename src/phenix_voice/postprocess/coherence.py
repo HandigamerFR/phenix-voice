@@ -160,8 +160,23 @@ def _starts_new_sentence(previous_text: str | None) -> bool:
 # Mots que le STT peut légitimement écrire en majuscules : on ne les normalise pas.
 _KNOWN_ACRONYMS = frozenset(
     {
-        "amd", "nvidia", "otan", "gpu", "cpu", "vram", "directml", "onnx",
-        "windows", "lora", "mfa", "uia", "ui", "phénix", "phenix", "ia", "rtx",
+        "amd",
+        "nvidia",
+        "otan",
+        "gpu",
+        "cpu",
+        "vram",
+        "directml",
+        "onnx",
+        "windows",
+        "lora",
+        "mfa",
+        "uia",
+        "ui",
+        "phénix",
+        "phenix",
+        "ia",
+        "rtx",
     }
 )
 _WORD_TOKENS = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
@@ -173,6 +188,7 @@ def _normalize_shouted_words(text: str) -> str:
     Les acronymes connus (AMD, NVIDIA, OTAN…) et les noms propres déjà en casse
     normale sont préservés : c'est la casse voulue, pas un artefact du décodage.
     """
+
     def repl(match: re.Match[str]) -> str:
         word = match.group(0)
         # Seuls les mots ENTIÈREMENT majuscules sont des cris du STT.

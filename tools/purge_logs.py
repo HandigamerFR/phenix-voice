@@ -28,9 +28,7 @@ def main() -> int:
         removed = purge_old_files(files, max_days=args.days, max_mb=args.max_mb)
     else:
         removed = [
-            p
-            for p in files
-            if p.is_file() and (p.stat().st_size > 0 or p.suffix.lower() == ".wav")
+            p for p in files if p.is_file() and (p.stat().st_size > 0 or p.suffix.lower() == ".wav")
         ][:3]
         print("Simulation : aucun fichier supprimé. Utilisez --apply.")
     for path in removed:

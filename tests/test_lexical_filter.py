@@ -22,9 +22,9 @@ def test_vocabulaire_personnel_fait_exception():
     def valid_short(w: str) -> bool:
         return w.casefold() == "bonjour"
 
-    assert filter_alternatives(
-        ["bonjour jargon", "bonjour truc"], valid_short, {"jargon"}
-    ) == ["bonjour jargon"]
+    assert filter_alternatives(["bonjour jargon", "bonjour truc"], valid_short, {"jargon"}) == [
+        "bonjour jargon"
+    ]
 
 
 def test_vocabulaire_charge_les_acronymes_techniques():

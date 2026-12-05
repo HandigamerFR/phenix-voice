@@ -20,9 +20,7 @@ class AsyncWriter:
     def __init__(self) -> None:
         self._queue: queue.Queue[Callable[[], None] | None] = queue.Queue()
         self._handles: dict[Path, object] = {}
-        self._thread = threading.Thread(
-            target=self._run, name="PhenixLogWriter", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="PhenixLogWriter", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:

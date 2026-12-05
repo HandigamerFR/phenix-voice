@@ -20,8 +20,23 @@ _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*"
 # Acronymes techniques du projet, déjà préservés de la normalisation de casse.
 _TECHNICAL_WORDS = frozenset(
     {
-        "amd", "nvidia", "otan", "gpu", "cpu", "vram", "directml", "onnx",
-        "windows", "lora", "mfa", "uia", "ui", "phénix", "phenix", "ia", "rtx",
+        "amd",
+        "nvidia",
+        "otan",
+        "gpu",
+        "cpu",
+        "vram",
+        "directml",
+        "onnx",
+        "windows",
+        "lora",
+        "mfa",
+        "uia",
+        "ui",
+        "phénix",
+        "phenix",
+        "ia",
+        "rtx",
     }
 )
 
@@ -57,9 +72,6 @@ def filter_alternatives(
         words = [m.group(0) for m in _WORD_RE.finditer(alt or "")]
         if not words:
             continue
-        if all(
-            w.casefold() in personal or is_valid(w)
-            for w in words
-        ):
+        if all(w.casefold() in personal or is_valid(w) for w in words):
             kept.append(alt)
     return kept

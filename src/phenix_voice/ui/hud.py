@@ -433,9 +433,7 @@ class CorrectionWindow(QWidget):
             refuse.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             refuse.setToolTip("Écarter cette suggestion pour cette session")
             if self.on_reject_grammar is not None:
-                refuse.clicked.connect(
-                    lambda _checked=False, k=key: self.on_reject_grammar(k)
-                )
+                refuse.clicked.connect(lambda _checked=False, k=key: self.on_reject_grammar(k))
             self.grammar_row.addWidget(refuse)
             self.grammar_buttons.append(refuse)
             self.grammar_buttons_by_key.setdefault(key, []).extend((btn, refuse))

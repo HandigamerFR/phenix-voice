@@ -89,22 +89,14 @@ def score_candidate(
         return 0.0
     personal = {_key(w) for w in personal_words}
     freq = frequencies or Counter()
-    valid_ratio = sum(
-        1.0 for w in words if _key(w) in personal or is_valid(w)
-    ) / len(words)
+    valid_ratio = sum(1.0 for w in words if _key(w) in personal or is_valid(w)) / len(words)
     context_words = {_key(w) for w in _words(context)}
     overlap = sum(1.0 for w in words if _key(w) in context_words) / len(words)
     longest = max(len(alternative), len(base), 1)
     edit = 1.0 - min(1.0, _edit_distance(alternative, base) / longest)
     learned = sum(min(1.0, freq[_key(w)] / 3.0) for w in words) / len(words)
     lm_score = language_model.score(alternative) if language_model is not None else 0.5
-    return (
-        0.25 * valid_ratio
-        + 0.25 * overlap
-        + 0.20 * edit
-        + 0.10 * learned
-        + 0.20 * lm_score
-    )
+    return 0.25 * valid_ratio + 0.25 * overlap + 0.20 * edit + 0.10 * learned + 0.20 * lm_score
 
 
 def _has_protected_change(base: str, candidate: str) -> bool:
@@ -163,7 +155,12 @@ def choose_best_text(
     if len(candidates) < 2:
         return text, False
     scored = [
-        (score_candidate(c, base, context, personal_words, is_valid, frequencies, language_model), c)
+        (
+            score_candidate(
+                c, base, context, personal_words, is_valid, frequencies, language_model
+            ),
+            c,
+        )
         for c in candidates
     ]
     best_score, best = max(scored, key=lambda item: item[0])
@@ -188,7 +185,9 @@ def rank_alternatives(
     keys = origins or [""] * len(alternatives)
     scored = [
         (
-            score_candidate(alt, base, context, personal_words, is_valid, frequencies, language_model)
+            score_candidate(
+                alt, base, context, personal_words, is_valid, frequencies, language_model
+            )
             - penalty.get(origin, 0.0),
             index,
             alt,

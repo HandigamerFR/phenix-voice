@@ -46,9 +46,7 @@ def test_capture_emet_un_segment_depuis_la_file():
 
 def test_injector_genere_les_evenements_sans_injecter(monkeypatch):
     sent: list[int] = []
-    fake_user32 = SimpleNamespace(
-        SendInput=lambda count, events, size: sent.append(count) or count
-    )
+    fake_user32 = SimpleNamespace(SendInput=lambda count, events, size: sent.append(count) or count)
     monkeypatch.setattr(injector, "user32", fake_user32)
     assert len(injector._make_vk_events(injector.VK_BACK)) == 2
     assert len(injector._make_unicode_events(0x00E9)) == 2
@@ -58,9 +56,7 @@ def test_injector_genere_les_evenements_sans_injecter(monkeypatch):
 
 def test_snapshot_creation_et_restauration(monkeypatch, tmp_path):
     monkeypatch.setattr(snapshot_module, "PROFILE_DIRS", ("profil",), raising=False)
-    monkeypatch.setattr(
-        snapshot_module, "PROFILE_FILES", ("regles.json",), raising=False
-    )
+    monkeypatch.setattr(snapshot_module, "PROFILE_FILES", ("regles.json",), raising=False)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "profil").mkdir()
     (tmp_path / "profil" / "voix.txt").write_text("d'avant", encoding="utf-8")

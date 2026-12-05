@@ -13,9 +13,7 @@ from dataclasses import dataclass
 from phenix_voice.postprocess.punctuation import NUMBER_WORDS, command_keys
 
 # Suffixe de numérotation d'occurrence : « occurrence deux », « numéro 3 ».
-_OCCURRENCE_RE = re.compile(
-    r"\s+(?:occurrence|occurence|numéro|numero)\s+(.+)$", re.IGNORECASE
-)
+_OCCURRENCE_RE = re.compile(r"\s+(?:occurrence|occurence|numéro|numero)\s+(.+)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
