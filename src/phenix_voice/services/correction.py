@@ -184,6 +184,16 @@ class CorrectionMixin:
                     length=len(target.text),
                     caret=target.caret,
                 )
+            else:
+                # Repli : les accords continuent avec le texte déjà dicté
+                # (ShadowBuffer). On trace le diagnostic UIA sans jamais
+                # journaliser le contenu du document.
+                self.injection_logger.log_action(
+                    "target_text_read_miss",
+                    diagnostic=str(
+                        getattr(getattr(self, "target_reader", None), "last_diagnostic", "?")
+                    ),
+                )
         except Exception as e:
             self.injection_logger.log_action("target_text_read_failed", error=repr(e))
         # Issue #23 : le contrôle grammatical ne tourne QU'ICI (jamais sur le

@@ -107,6 +107,16 @@ def test_lecture_par_souffle_ne_parcours_pas_l_arbre_uia(monkeypatch):
     assert reader.last_diagnostic == "racine-sans-texte"
 
 
+def test_appel_uia_borne_rend_la_main_et_le_diagnostic():
+    """06/12 : un appel COM bloqué ne doit jamais figer la fenêtre de correction."""
+    import time
+
+    reader = UIAReader()
+    result = reader._bounded(lambda: time.sleep(0.3) or "texte", 0.05, "repli")
+    assert result == "repli"
+    assert reader.last_diagnostic == "uia-timeout"
+
+
 def test_uia_reader_sans_controle_retourne_rien(monkeypatch):
     monkeypatch.setitem(
         sys.modules, "uiautomation", SimpleNamespace(GetFocusedControl=lambda: None)

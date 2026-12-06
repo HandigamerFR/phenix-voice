@@ -4,6 +4,14 @@
 
 ---
 
+### 47. Deuxième blocage 06/12 à l'ouverture de la correction — UIA borné par thread + watchdog (06/12 soir)
+
+- **Signalement** : nouvelle tentative avec l'app, 16:06–16:07 ; journal arrêté à **16:07:45** juste après « Je tente deux », avant même le `command_recognized` de « corriger le mot deux ». Témoin bloqué sur transcription GPU, croix inactive. Processus **14780/23324** tués à la demande de l'utilisateur (qui repasse à Dragon en attendant).
+- **Analyse** : l'ouverture de la correction appelle `target_reader.read(deep=True)` ; la descente UIA bornée à 60 nœuds/300 ms pouvait encore bloquer **dans un seul appel COM** sur Chromium. L'utilisateur rappelle que le contexte reste indispensable pour les accords automatiques : on ne le supprime pas, on le rend non bloquant.
+- **Correctifs** : `UIAReader._bounded()` exécute chaque appel UIA dans un thread **daemon** avec COM initialisé dans le thread et délai maximal (0,4 s en dictée, 1 s en correction/recherche/remplacement) ; retour `None`/`[]`/`False` + diagnostic `uia-timeout` au lieu d'un gel. Le contexte des accords vient de la lecture UIA **quand elle répond**, sinon du ShadowBuffer (`prompt_ctx`) — comportement inchangé pour l'utilisateur. `open_correction_for_last()` journalise `target_text_read_miss` avec le diagnostic, sans jamais écrire le texte du document.
+- **Diagnostic futur** : `main.py` journalise `stt_stage` (`segment_start`, `target_read`, `transcribed`, `arbitrated`, `alternatives`, `dispatch`) activable avec `PHENIX_TRACE_STAGES=0`. Watchdog Qt (`_check_transcription_watchdog`) : après 20 s sans nouvelle étape, log `transcription_stalled`, retour à « en écoute » et message — la croix reste utilisable.
+- **Validation** : 57 tests ciblés verts, ruff vert. Suite complète en cours. À re-tester au terrain ; aucune issue fermée. L'issue #35 (watchdog) reste ouverte et l'issue #31 (lecture UIA) reste ouverte.
+
 ### 46. Bug bloquant 06/12 : transcription GPU figée, correctif UIA (06/12)
 
 - **Signalement** : l'utilisateur a dicté son message avec l'app ; témoin bloqué sur « transcription GPU » dès la première parole, croix inactive, application sans réponse. Il a demandé de la tuer : processus `pythonw.exe` **12028/24312** (`-m phenix_voice.main --mute`) terminés de force.

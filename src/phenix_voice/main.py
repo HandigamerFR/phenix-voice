@@ -5,6 +5,7 @@ Correction Anti-Dérive & Contrôle Micro 3 États sans conflit avec Dragon).
 from __future__ import annotations
 
 import argparse
+import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import queue
@@ -14,6 +15,7 @@ import time
 import traceback
 from typing import Any
 import numpy as np
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from phenix_voice.profile.snapshot import (
@@ -179,6 +181,10 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._seen_alternatives: set[str] = set()  # évite de re-proposer la même hypothèse au redit
         self._rejected_grammar: set[str] = set()  # correctifs grammaticaux refusés (session)
         self._target_miss_logged = False  # une seule trace UIA manquée par session
+        self._transcribing_since = 0.0  # horodatage du début de transcription (watchdog)
+        self._watchdog = QTimer()
+        self._watchdog.timeout.connect(self._check_transcription_watchdog)
+        self._watchdog.start(2000)
         self._spelling_mode = False  # Mode épellation (alphabet radio international)
         self._spelling_casing = SpellingCasingState()  # casse « Majuscule / Tout en majuscules »
         self._spelling_from_correction = False  # fenêtre d'épellation ouverte depuis la correction
@@ -476,6 +482,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
 
                 if not self.is_sleeping:
                     self.hud.set_state(MicState.TRANSCRIBING)
+                    self._transcribing_since = time.monotonic()
+                self._stage("segment_start")
 
                 fp_match = acoustic_match_for_mode(self.protector, segment, self._spelling_mode)
                 # Issue #25 : le texte du document cible (lu via UIA, sans OCR)
@@ -494,6 +502,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         diagnostic=str(getattr(self.target_reader, "last_diagnostic", "?")),
                         hwnd=int(getattr(self.target_reader, "target_hwnd", 0) or 0),
                     )
+                self._stage("target_read")
                 prompt_ctx = self.shadow_buffer.recent_context()
                 retrying = bool(self._correction_open)
                 result = self.engine.transcribe(
@@ -507,6 +516,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     # hypothèses : on force le beam (2 hypothèses complètes).
                     beam_alternatives=retrying,
                 )
+                self._stage("transcribed")
                 if retrying:
                     self.injection_logger.log_action(
                         "correction_retry", alternatives=len(result.alternatives)
@@ -525,6 +535,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     recent_context_text=prompt_ctx or recent_ctx,
                     acoustic_fp_match=fp_match,
                 )
+                self._stage("arbitrated")
 
                 # Hallucination Whisper connue (14/11, 05/12) : sur du bruit, le
                 # décodeur écrit « Sous-titrage … Radio-Canada ». On rejette le
@@ -629,6 +640,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         cleaned_alts = exclude_seen(cleaned_alts, self._seen_alternatives)
                     self._seen_alternatives.update(cleaned_alts)
                     arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
+                self._stage("alternatives")
 
                 # Issue #10 : une seule source de vérité, `logs/session_trace.jsonl`
                 # (écrit par `trace_logger`, avec latence et alternatives).
@@ -670,6 +682,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     )
 
                 # Routage des intentions (table intent -> handler, issue #18)
+                self._stage("dispatch")
                 dispatch_intent(self, processed, result, segment, arbitrated)
                 continue
             except Exception as e:
@@ -692,6 +705,32 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     self.injection_logger.log_action(
                         "cleanup_failed", where="reset_hud_state", error=repr(exc)
                     )
+            finally:
+                # Souffle terminé (ou abandonné) : le watchdog ne doit plus
+                # considérer la transcription comme en cours.
+                self._transcribing_since = 0.0
+
+    def _stage(self, stage: str) -> None:
+        """Journalise l'étape atteinte par un souffle (diagnostic des blocages)."""
+        if os.environ.get("PHENIX_TRACE_STAGES", "1") == "0":
+            return
+        self.injection_logger.log_action("stt_stage", stage=stage)
+
+    def _check_transcription_watchdog(self) -> None:
+        """Débloque l'indicateur si un souffle reste en transcription trop longtemps."""
+        since = getattr(self, "_transcribing_since", 0.0)
+        if not since or not getattr(self, "_running", False):
+            return
+        elapsed = time.monotonic() - since
+        if elapsed < _STT_STALL_S:
+            return
+        self._transcribing_since = 0.0
+        self.injection_logger.log_action("transcription_stalled", seconds=round(elapsed, 1))
+        if not self.is_muted and not self.is_sleeping:
+            self.hud.set_state(MicState.LISTENING)
+        self.hud.set_transcript(
+            "", 0.0, "[Transcription interrompue — redictez ou ouvrez la correction]"
+        )
 
     def shutdown(self) -> None:
         """Arrête proprement les moniteurs, la capture audio, le thread STT et ferme l'application Qt."""
@@ -705,6 +744,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             spelling_mode=self._spelling_mode,
         )
         self._running = False
+        self._watchdog.stop()
         try:
             self._segment_queue.put_nowait(None)
         except queue.Full:
@@ -719,6 +759,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         app = QApplication.instance()
         if app is not None:
             app.quit()
+
+
+# Au-delà de ce délai sans nouvelle étape, le souffle est considéré bloqué.
+# Valeur volontairement large : une transcription GPU légitime prend ~350 ms.
+_STT_STALL_S = 20.0
 
 
 # --- Table de routage des intentions (issue #18) ------------------------------

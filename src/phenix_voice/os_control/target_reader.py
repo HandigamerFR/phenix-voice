@@ -8,7 +8,9 @@ du document. Une interface abstraite garde le portage Linux/macOS possible.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -79,6 +81,37 @@ class UIAReader:
     def __init__(self) -> None:
         self.target_hwnd = 0  # HWND mémorisé lors de l'ouverture de la correction
         self.last_diagnostic = "uia-non-appele"  # pour le journal, jamais le texte lui-même
+
+    def _bounded(self, action: Any, timeout: float, fallback: Any) -> Any:
+        """Exécute un appel UIA dans un thread daemon avec un délai maximal.
+
+        Retour terrain 06/12 (deuxième blocage) : un appel COM sur Chromium peut
+        ne jamais revenir. `ctypes` libère le GIL pendant l'appel, donc le thread
+        GUI reste vivant ; le thread bloqué est daemon et n'empêche pas la sortie.
+        """
+        result: list[Any] = []
+
+        def worker() -> None:
+            try:
+                import uiautomation
+            except ImportError:
+                return
+            initializer = getattr(uiautomation, "UIAutomationInitializerInThread", None)
+            context = initializer() if initializer is not None else contextlib.nullcontext()
+            try:
+                with context:
+                    result.append(action())
+            except Exception as e:  # diagnostic sans texte du document
+                self.last_diagnostic = f"uia-erreur:{type(e).__name__}"
+                result.append(fallback)
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        thread.join(timeout)
+        if not result:
+            self.last_diagnostic = "uia-timeout"
+            return fallback
+        return result[0]
 
     def _control(self, deep: bool = False) -> Any | None:
         """Trouve le contrôle qui contient le texte, sans explorer l'arbre à chaque souffle.
@@ -166,6 +199,11 @@ class UIAReader:
             return ""
 
     def read(self, deep: bool = False) -> TargetText | None:
+        """Lecture publique, toujours bornée dans le temps (06/12)."""
+        timeout = 1.0 if deep else 0.4
+        return self._bounded(lambda: self._read_impl(deep), timeout, None)
+
+    def _read_impl(self, deep: bool = False) -> TargetText | None:
         """Lit la valeur du contrôle cible ; `deep` active la descente bornée.
 
         Appelée à chaque souffle avec `deep=False` : aucun parcours UIA coûteux.
@@ -201,6 +239,10 @@ class UIAReader:
             return None
 
     def find(self, text: str) -> list[Span]:
+        """Recherche publique d'occurrences, bornée dans le temps (06/12)."""
+        return self._bounded(lambda: self._find_impl(text), 1.0, [])
+
+    def _find_impl(self, text: str) -> list[Span]:
         """Trouve toutes les occurrences (insensibles à la casse), plafonnées à 50."""
         if not text or not text.strip():
             return []
@@ -221,6 +263,10 @@ class UIAReader:
         return spans
 
     def select(self, span: Span) -> bool:
+        """Sélection publique, bornée dans le temps (06/12)."""
+        return self._bounded(lambda: self._select_impl(span), 1.0, False)
+
+    def _select_impl(self, span: Span) -> bool:
         """Sélectionne l'occurrence dans le document via TextPattern."""
         control = self._control(deep=True)
         if control is None:
@@ -239,6 +285,10 @@ class UIAReader:
             return False
 
     def selected_text(self) -> str:
+        """Lecture de la sélection, bornée dans le temps (06/12)."""
+        return self._bounded(lambda: self._selected_text_impl(), 0.5, "")
+
+    def _selected_text_impl(self) -> str:
         """Texte actuellement sélectionné dans le document cible."""
         control = self._control(deep=True)
         if control is None:
@@ -250,6 +300,10 @@ class UIAReader:
             return ""
 
     def replace(self, span: Span, new_text: str) -> bool:
+        """Remplacement public, borné dans le temps (06/12)."""
+        return self._bounded(lambda: self._replace_impl(span, new_text), 1.0, False)
+
+    def _replace_impl(self, span: Span, new_text: str) -> bool:
         """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""
         control = self._control(deep=True)
         if control is None:
