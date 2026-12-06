@@ -429,7 +429,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 "• <b>« Effacer ça »</b> : supprimer le dernier souffle<br>"
                 "• <b>« Annuler sans apprendre »</b> : effacer le dernier souffle SANS apprendre (bafouillage / fausse manip)<br>"
                 "• <b>« Presser Entrée »</b> : appuyer sur Entrée<br>"
-                "• <b>« Point à la ligne »</b>, <b>« Nouveau paragraphe »</b>, <b>« Virgule »</b>, <b>« Point d'interrogation »</b> etc.<br>"
+                "• <b>« Point à la ligne »</b>, <b>« Nouveau paragraphe »</b>, <b>« Virgule »</b>, <b>« Point d'interrogation »</b> etc. "
+                "(dans un chat, le saut de ligne utilise <b>Maj+Entrée</b> pour ne pas envoyer le message)<br>"
                 "• <b>« Astérisque », « Arobase », « Esperluette », « Dièse »…</b> : insèrent le symbole correspondant<br>"
                 "• Formes ambiguës <b>« Euro », « Dollar », « Paragraphe », « Pourcentage »…</b> : le symbole s'écrit d'office ; <b>« Choisir un »</b> (symbole) / <b>« Choisir deux »</b> (le mot) propose le choix dans le champ, à valider<br>"
                 + common

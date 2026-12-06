@@ -18,8 +18,10 @@ from phenix_voice.os_control.injector import (
     INPUT,
     VK_BACK,
     VK_RETURN,
+    _make_shift_enter_events,
     _make_unicode_events,
     _make_vk_events,
+    is_chat_window_class,
     _send_inputs,
     choose_send_path,
     get_window_class_name,
@@ -397,7 +399,8 @@ class ShadowBuffer:
         target_hwnd = int(_injector_user32.GetForegroundWindow() or 0)
         target_class = get_window_class_name(target_hwnd)
 
-        if path == "messages":
+        chat = is_chat_window_class(target_class)
+        if path == "messages" and not (chat and "\n" in text):
             result = send_text_via_messages(text, target_hwnd)
             if result.get("ok"):
                 msgs = int(result.get("message_count", 0))
@@ -423,7 +426,9 @@ class ShadowBuffer:
             if ch == "\r":
                 continue
             if ch == "\n":
-                events.extend(_make_vk_events(VK_RETURN))
+                # Chat : Maj+Entrée insère une ligne sans envoyer le message.
+                # Éditeur classique : Entrée simple (comportement historique).
+                events.extend(_make_shift_enter_events() if chat else _make_vk_events(VK_RETURN))
             else:
                 raw = ch.encode("utf-16-le")
                 for i in range(0, len(raw), 2):
@@ -432,6 +437,7 @@ class ShadowBuffer:
 
         send_stats = cls._send_events_batched(events)
         send_stats.update(cls._text_send_stats(text))
+        send_stats["newline_mode"] = "shift+enter" if chat else "enter"
         send_stats["target_class"] = target_class
         if path == "messages":
             send_stats["send_path"] = "sendinput_fallback"

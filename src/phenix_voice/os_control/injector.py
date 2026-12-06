@@ -37,6 +37,22 @@ KEYEVENTF_UNICODE = 0x0004
 
 VK_BACK = 0x08
 VK_RETURN = 0x0D
+VK_SHIFT = 0x10
+
+# Applications de chat : Entrée envoie le message, Maj+Entrée insère une ligne.
+CHAT_WINDOW_CLASSES = frozenset(
+    {
+        "Chrome_WidgetWin_1",  # OpenCode, Brave, VS Code (Electron/Chromium)
+        "Chrome_WidgetWin_0",
+        "MozillaWindowClass",  # Firefox
+    }
+)
+
+
+def is_chat_window_class(class_name: str) -> bool:
+    """Vrai si la classe Win32 appartient à une application de messagerie."""
+    return (class_name or "").strip() in CHAT_WINDOW_CLASSES
+
 
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
@@ -119,6 +135,17 @@ def _make_vk_events(vk_code: int) -> list[INPUT]:
         ),
     )
     return [down, up]
+
+
+def _make_shift_enter_events() -> list[INPUT]:
+    """Quatre événements : Maj↓, Entrée↓, Entrée↑, Maj↑.
+
+    Dans un chat, `Entrée` valide/envoie le message ; `Maj+Entrée` insère un
+    retour chariot. On garde l'Entrée simple pour les éditeurs classiques.
+    """
+    shift_down, shift_up = _make_vk_events(VK_SHIFT)
+    enter_down, enter_up = _make_vk_events(VK_RETURN)
+    return [shift_down, enter_down, enter_up, shift_up]
 
 
 def _make_unicode_events(utf16_unit: int) -> list[INPUT]:

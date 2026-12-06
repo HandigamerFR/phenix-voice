@@ -4,6 +4,12 @@
 
 ---
 
+### 55. « Nouveau paragraphe » sans envoyer le message dans les chats (06/12 nuit)
+
+- **Demande** : dans le chat OpenCode, `Entrée` valide/envoie le message ; l'utilisateur veut insérer un retour chariot sans l'envoi.
+- **Implémentation** : `injector.py` ajoute `VK_SHIFT`, `CHAT_WINDOW_CLASSES` (`Chrome_WidgetWin_1/0`, `MozillaWindowClass`), `is_chat_window_class()` et `_make_shift_enter_events()` (Maj↓, Entrée↓, Entrée↑, Maj↑). `ShadowBuffer._send_text()` utilise ces événements pour `\n` uniquement sur une classe de chat, et force le chemin SendInput pour ces fenêtres ; l'Éditeur classique garde `Entrée` simple. Statistique `newline_mode` ajoutée au journal, aide mise à jour.
+- **Validation** : 41 tests ciblés verts (dont chat vs Scintilla, 4 événements Maj+Entrée, non-régression des remplacements), ruff vert. **Aucune suite complète** (consigne utilisateur). À tester au terrain.
+
 ### 54. Duplication par « Corriger X » et déface par grammaire : même défaut de remplacement (06/12 nuit)
 
 - **Retour utilisateur** : deux messages dictés ; le premier effacé ; le second « quasiment effacé » après application d'un segment puis acceptation d'une correction grammaticale, avec duplication du début du message.
