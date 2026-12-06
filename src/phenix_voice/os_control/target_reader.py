@@ -9,6 +9,7 @@ du document. Une interface abstraite garde le portage Linux/macOS possible.
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -34,7 +35,7 @@ class TargetText:
 class TargetTextReader(Protocol):
     """Interface commune : lecture, recherche d'occurrences et remplacement validé."""
 
-    def read(self) -> TargetText | None: ...
+    def read(self, deep: bool = False) -> TargetText | None: ...
 
     def find(self, text: str) -> list[Span]: ...
 
@@ -51,7 +52,7 @@ class NoOpTargetReader:
     target_hwnd = 0
     last_diagnostic = "uia-desactive"
 
-    def read(self) -> TargetText | None:
+    def read(self, deep: bool = False) -> TargetText | None:
         """Retourne toujours `None`."""
         return None
 
@@ -79,12 +80,13 @@ class UIAReader:
         self.target_hwnd = 0  # HWND mémorisé lors de l'ouverture de la correction
         self.last_diagnostic = "uia-non-appele"  # pour le journal, jamais le texte lui-même
 
-    def _control(self) -> Any | None:
-        """Trouve le contrôle qui contient réellement le texte du document cible.
+    def _control(self, deep: bool = False) -> Any | None:
+        """Trouve le contrôle qui contient le texte, sans explorer l'arbre à chaque souffle.
 
-        La racine fenêtre (Scintilla/Notepad++, Chrome_WidgetWin_1) n'expose
-        presque jamais ValuePattern : il faut descendre vers un enfant `Edit` ou
-        `Document`. On garde la racine en repli pour les applications simples.
+        `deep=False` (dictée) : uniquement la racine, avec les patrons simples.
+        `deep=True` (correction/recherche) : descente **bornée** vers un enfant
+        `Edit`/`Document`. Retour terrain 06/12 : `FindControl` sans limite
+        parcourait l'arbre Chromium d'OpenCode et figeait la transcription.
         """
         try:
             import uiautomation
@@ -105,31 +107,44 @@ class UIAReader:
         if root is None:
             self.last_diagnostic = "controle-introuvable"
             return None
-        # Descente limitée : au-delà de 6 niveaux, le coût UIA devient prohibitif.
-        try:
-
-            def is_document(candidate: Any, _depth: int) -> bool:
-                control_type = getattr(candidate, "ControlType", None)
-                return control_type in (
-                    uiautomation.ControlType.EditControl,
-                    uiautomation.ControlType.DocumentControl,
-                )
-
-            child = uiautomation.FindControl(root, is_document, maxDepth=6)
-        except Exception:
-            child = None
-        if child is not None and self._full_text(child):
-            self.last_diagnostic = "descendant-avec-texte"
-            return child
-        if self._full_text(root):
+        if self._full_text(root, allow_legacy=deep):
             self.last_diagnostic = "racine-avec-texte"
             return root
-        self.last_diagnostic = f"vide:{getattr(root, 'ClassName', '?')}"
+        if not deep:
+            # Chemin chaud : jamais de descente UIA pendant la dictée.
+            self.last_diagnostic = "racine-sans-texte"
+            return root
+        # Parcours en largeur avec budget : 60 contrôles / 300 ms maximum.
+        control_types = getattr(uiautomation, "ControlType", None)
+        wanted = {
+            value
+            for name in ("EditControl", "DocumentControl")
+            if (value := getattr(control_types, name, None)) is not None
+        }
+        deadline = time.perf_counter() + 0.30
+        queue: list[Any] = [root]
+        visited = 0
+        while queue and visited < 60 and time.perf_counter() < deadline:
+            candidate = queue.pop(0)
+            visited += 1
+            control_type = getattr(candidate, "ControlType", None)
+            if control_type in wanted and self._full_text(candidate, allow_legacy=True):
+                self.last_diagnostic = f"descendant-avec-texte-{visited}"
+                return candidate
+            try:
+                queue.extend(candidate.GetChildren())
+            except Exception:
+                continue
+        self.last_diagnostic = f"descendant-introuvable-{visited}"
         return root
 
     @staticmethod
-    def _full_text(control: Any) -> str:
-        """Lit le texte via ValuePattern, TextPattern ou le pont LegacyIAccessible (MSAA)."""
+    def _full_text(control: Any, allow_legacy: bool = True) -> str:
+        """Lit le texte via ValuePattern, TextPattern, puis MSAA si autorisé.
+
+        Le pont MSAA est désactivé sur le chemin chaud de la dictée : sur une
+        fenêtre Chromium il peut bloquer le thread STT pendant des secondes.
+        """
         try:
             text = str(control.GetValuePattern().Value or "")
             if text:
@@ -142,15 +157,21 @@ class UIAReader:
                 return text
         except Exception:
             pass
+        if not allow_legacy:
+            return ""
         # Scintilla (Notepad++) expose souvent son texte uniquement via MSAA.
         try:
             return str(control.GetLegacyIAccessiblePattern().Value or "")
         except Exception:
             return ""
 
-    def read(self) -> TargetText | None:
-        """Lit la valeur du contrôle cible ; retourne `None` si indisponible."""
-        control = self._control()
+    def read(self, deep: bool = False) -> TargetText | None:
+        """Lit la valeur du contrôle cible ; `deep` active la descente bornée.
+
+        Appelée à chaque souffle avec `deep=False` : aucun parcours UIA coûteux.
+        L'ouverture de la correction appelle `deep=True` (hors chemin chaud).
+        """
+        control = self._control(deep=deep)
         if control is None:
             return None
         try:
@@ -183,7 +204,7 @@ class UIAReader:
         """Trouve toutes les occurrences (insensibles à la casse), plafonnées à 50."""
         if not text or not text.strip():
             return []
-        control = self._control()
+        control = self._control(deep=True)
         if control is None:
             return []
         full = self._full_text(control)
@@ -201,7 +222,7 @@ class UIAReader:
 
     def select(self, span: Span) -> bool:
         """Sélectionne l'occurrence dans le document via TextPattern."""
-        control = self._control()
+        control = self._control(deep=True)
         if control is None:
             return False
         try:
@@ -219,7 +240,7 @@ class UIAReader:
 
     def selected_text(self) -> str:
         """Texte actuellement sélectionné dans le document cible."""
-        control = self._control()
+        control = self._control(deep=True)
         if control is None:
             return ""
         try:
@@ -230,7 +251,7 @@ class UIAReader:
 
     def replace(self, span: Span, new_text: str) -> bool:
         """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""
-        control = self._control()
+        control = self._control(deep=True)
         if control is None:
             return False
         try:

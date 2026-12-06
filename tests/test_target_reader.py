@@ -60,6 +60,7 @@ def test_uia_descend_dans_un_controle_edit_fils(monkeypatch):
         GetValuePattern=lambda: (_ for _ in ()).throw(AttributeError("pas de Value")),
         GetTextPattern=lambda: (_ for _ in ()).throw(AttributeError("pas de Text")),
         GetLegacyIAccessiblePattern=lambda: (_ for _ in ()).throw(AttributeError("pas de MSAA")),
+        GetChildren=lambda: [child],
         Name="Notepad++",
         ClassName="Scintilla",
     )
@@ -70,10 +71,40 @@ def test_uia_descend_dans_un_controle_edit_fils(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "uiautomation", fake)
     reader = UIAReader()
-    result = reader.read()
+    result = reader.read(deep=True)
     assert result is not None
     assert result.text == "texte tapé à la main"
-    assert reader.last_diagnostic == "descendant-avec-texte"
+    assert reader.last_diagnostic.startswith("descendant-avec-texte")
+
+
+def test_lecture_par_souffle_ne_parcours_pas_l_arbre_uia(monkeypatch):
+    """06/12 : l'exploration Chromium figeait la transcription dès la première parole."""
+    root = SimpleNamespace(
+        GetValuePattern=lambda: SimpleNamespace(Value=""),
+        GetTextPattern=lambda: SimpleNamespace(
+            DocumentRange=SimpleNamespace(GetText=lambda _n: ""), GetSelection=lambda: []
+        ),
+        GetLegacyIAccessiblePattern=lambda: (_ for _ in ()).throw(
+            AssertionError("MSAA ne doit pas etre appele pendant la dictée")
+        ),
+        GetChildren=lambda: (_ for _ in ()).throw(
+            AssertionError("GetChildren ne doit pas etre appele pendant la dictée")
+        ),
+        Name="OpenCode",
+        ClassName="Chrome_WidgetWin_1",
+        ControlType=1,
+    )
+    fake = SimpleNamespace(
+        GetFocusedControl=lambda: root,
+        FindControl=lambda *_a, **_k: (_ for _ in ()).throw(
+            AssertionError("FindControl ne doit pas etre appele pendant la dictée")
+        ),
+        ControlType=SimpleNamespace(EditControl=1, DocumentControl=2),
+    )
+    monkeypatch.setitem(sys.modules, "uiautomation", fake)
+    reader = UIAReader()
+    assert reader.read() is None
+    assert reader.last_diagnostic == "racine-sans-texte"
 
 
 def test_uia_reader_sans_controle_retourne_rien(monkeypatch):

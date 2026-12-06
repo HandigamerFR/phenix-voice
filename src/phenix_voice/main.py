@@ -481,9 +481,10 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 # Issue #25 : le texte du document cible (lu via UIA, sans OCR)
                 # est ajouté AVANT la transcription — comme Dragon, on profite
                 # du mot précédent pour écrire le suivant directement juste.
-                # Le lecteur doit connaître la vraie fenêtre cible AVANT la
-                # transcription, sinon il retombe sur le HUD (retour 05/12).
-                self._update_reader_target_from_foreground()
+                # 06/12 : aucun appel UIA profond ni ControlFromHandle ici —
+                # le chemin chaud ne touche que le contrôle focalisé (repli
+                # historique). La cible n'est liée qu'à l'ouverture de la
+                # correction, hors du thread de transcription.
                 target = self.target_reader.read()
                 self._last_target_text = target.text if target else ""
                 if target is None and not self._target_miss_logged:

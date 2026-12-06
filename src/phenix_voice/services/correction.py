@@ -176,7 +176,7 @@ class CorrectionMixin:
         # Issue #25 : lecture seule du document cible (jamais le contenu dans les logs).
         self._bind_reader_target()
         try:
-            target = self.target_reader.read()
+            target = self.target_reader.read(deep=True)
             if target is not None:
                 self.injection_logger.log_action(
                     "target_text_read",
@@ -691,6 +691,11 @@ class CorrectionMixin:
             self._pending_correction_text = ""
             self._uia_correction_span = None
             self._shadow_correction = None
+            # Le HWND lié pour la correction ne doit pas survivre au retour à
+            # la dictée : ControlFromHandle sur une fenêtre Chromium peut bloquer.
+            reader = getattr(self, "target_reader", None)
+            if reader is not None and hasattr(reader, "target_hwnd"):
+                reader.target_hwnd = 0
             self.hud.hide_correction_panel()
             # La fenêtre d'épellation ouverte DEPUIS la correction perd son contexte : on la ferme aussi.
             if self._spelling_from_correction:
