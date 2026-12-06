@@ -35,6 +35,32 @@ def test_memorise_une_virgule_tapee():
     assert adapt_typography_to_target("deuxième", memory.preceding_char()) == "deuxième"
 
 
+def test_pluriels_irreguliers_sont_reconnus():
+    """-s n'est pas la seule marque du pluriel en français."""
+    for text in ("chevaux", "eaux", "animaux", "bijoux", "journaux", "petites", "tables"):
+        memory = ContextMemory()
+        memory.observe(text)
+        assert memory.plural is True, text
+    memory.observe("texte")
+    assert memory.plural is False
+
+
+def test_casse_et_contextes_specialux():
+    """Majuscule après point, acronyme, adresse, nombre, trait d'union."""
+    memory = ContextMemory()
+    memory.observe("Bonjour.")
+    assert memory.sentence_start is True
+    assert "majuscule" in memory.prompt_hint()
+    memory.observe("l'")
+    assert "élision" in memory.prompt_hint()
+    memory.observe("adresse@example.com")
+    assert memory.special == "email/url"
+    memory.observe("version 2")
+    assert memory.special == "number"
+    memory.observe("petit-fils")
+    assert memory.special == "mot composé"
+
+
 def test_prompt_inclut_l_indice_sans_changer_le_contexte():
     """L'indice court est ajouté au prompt Whisper, en plus du texte récent."""
     prompt = build_contextual_prompt(
