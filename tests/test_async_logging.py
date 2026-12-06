@@ -39,6 +39,24 @@ def test_injection_trace_est_asynchrone(monkeypatch, tmp_path):
     assert '"action": "inject_text"' in logger.log_path.read_text(encoding="utf-8")
 
 
+def test_fenetre_avant_mise_en_cache_et_etape_synchrone(monkeypatch, tmp_path):
+    """06/12 : pas d'appel Win32 à chaque log, et étape lisible même sans close."""
+    calls = []
+    monkeypatch.setattr(
+        snapshot_module,
+        "_get_foreground_window_info",
+        lambda: calls.append(1) or (123, "OpenCode"),
+    )
+    logger = InjectionTraceLogger(log_path=tmp_path / "inject.jsonl", session_id="test")
+    for _ in range(20):
+        logger.log_action("stt_stage", stage="arbitrated")
+    assert len(calls) == 1
+    logger.log_action_now("stt_stage", stage="dispatch")
+    text = logger.log_path.read_text(encoding="utf-8")  # sans close()
+    assert '"stage": "dispatch"' in text
+    logger.close()
+
+
 def test_snapshot_precede_l_apprentissage():
     order: list[str] = []
     ctrl = SimpleNamespace(

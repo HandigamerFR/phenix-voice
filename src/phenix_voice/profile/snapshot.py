@@ -275,6 +275,7 @@ class InjectionTraceLogger:
         self.session_id = session_id or time.strftime("session_%Y%m%d_%H%M%S")
         self._current_segment: dict | None = None
         self._writer = AsyncWriter()
+        self._foreground_cache: tuple[float, int, str] | None = None
 
     def close(self) -> None:
         """Vide la file du writer asynchrone et ferme ses handles."""
@@ -306,6 +307,43 @@ class InjectionTraceLogger:
         """Dissocie le contexte de segment (fin du segment dicté)."""
         self._current_segment = None
 
+    def _foreground_cached(self) -> tuple[int, str]:
+        """HWND/titre mis en cache 5 s : évite un appel Win32 à chaque événement.
+
+        Retour terrain 06/12 : `GetForegroundWindow`/`GetWindowTextW` sur une
+        fenêtre Chromium occupée bloquait le thread STT au milieu d'un souffle.
+        """
+        now = time.monotonic()
+        cached = self._foreground_cache
+        if cached is not None and now - cached[0] < 5.0:
+            return cached[1], cached[2]
+        result = _get_foreground_window_info()
+        self._foreground_cache = (now, result[0], result[1])
+        return result
+
+    def log_action_now(self, action: str, **details) -> None:
+        """Écrit une ligne JSONL SYNCHRONEMENT, sans appel Win32 (diagnostic).
+
+        Utilisé pour les étapes `stt_stage` : même si l'application est tuée,
+        la dernière étape atteinte reste dans le journal.
+        """
+        if not should_log_action(action):
+            return
+        try:
+            record = {
+                "ts": time.strftime("%Y%m%d_%H%M%S"),
+                "clock": time.strftime("%H:%M:%S"),
+                "mono": round(time.monotonic(), 6),
+                "session_id": self.session_id,
+                "action": action,
+            }
+            for key, value in details.items():
+                if value is not None:
+                    record[key] = value
+            self._writer.write_jsonl_now(self.log_path, record)
+        except (OSError, TypeError, ValueError):
+            pass
+
     def log_action(self, action: str, **details) -> None:
         """Ajoute une ligne JSONL : horodatage, fenêtre active, contexte + `details`.
 
@@ -317,7 +355,7 @@ class InjectionTraceLogger:
         if not should_log_action(action):
             return
         try:
-            hwnd, title = _get_foreground_window_info()
+            hwnd, title = self._foreground_cached()
             record = {
                 "ts": time.strftime("%Y%m%d_%H%M%S"),
                 "clock": time.strftime("%H:%M:%S"),

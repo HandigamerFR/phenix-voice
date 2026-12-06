@@ -4,6 +4,13 @@
 
 ---
 
+### 52. Sixième blocage 06/12 (17:07) — appel Win32 à chaque événement de log (06/12 nuit)
+
+- **Signalement** : « Même chose que précédemment » — la dictée passe, « Corriger ça » bloque encore. Processus **17240/8420** tués.
+- **Analyse** : les blocages successifs tombaient toujours sur un `log_action()` différent (selon l'étape atteinte). Or `InjectionTraceLogger.log_action()` appelait `GetForegroundWindow`/`GetWindowTextW` sur la fenêtre cible pour **chaque** événement (6+ par souffle). Sur une fenêtre Chromium occupée, cet appel Win32 peut bloquer le thread STT — ce qui explique que le point d'arrêt se déplace d'un test à l'autre. Les étapes étant écrites de façon asynchrone, la dernière ligne visible après un kill n'était pas fiable.
+- **Correctifs** : `_foreground_cached()` met le couple (HWND, titre) en cache **5 s** ; `log_action_now()` écrit une ligne **synchroniquement, sans appel Win32**, et `_stage()` l'utilise — la dernière étape survivra à un kill. 20 appels de log ne produisent plus qu'un seul appel Win32.
+- **Validation** : 18 tests ciblés verts, ruff vert. **Aucune suite complète lancée** : l'utilisateur a demandé de l'arrêter tant que ce bug n'est pas réglé. Aucune issue fermée.
+
 ### 51. Cinquième blocage 06/12 (17:02) — relecture du journal à chaque souffle
 
 - **Signalement** : « Je tente une correction immédiatement après ce souffle. » dicté normalement, puis « Corriger ça » bloque encore. Processus **18816/11088** tués.

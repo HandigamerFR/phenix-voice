@@ -738,7 +738,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._last_stage = stage
         if os.environ.get("PHENIX_TRACE_STAGES", "1") == "0":
             return
-        self.injection_logger.log_action("stt_stage", stage=stage)
+        now = getattr(self.injection_logger, "log_action_now", None)
+        if now is not None:
+            now("stt_stage", stage=stage)
+        else:
+            self.injection_logger.log_action("stt_stage", stage=stage)
 
     def _check_transcription_watchdog(self) -> None:
         """Débloque l'indicateur si un souffle reste en transcription trop longtemps."""
