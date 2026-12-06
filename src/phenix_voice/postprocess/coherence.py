@@ -84,6 +84,7 @@ def build_contextual_prompt(
     recent_text: str,
     max_chars: int = 400,
     target_text: str | None = None,
+    hint: str = "",
 ) -> str | None:
     """Compose l'`initial_prompt` Whisper avec le contexte récent ET le texte cible lu par UIA.
 
@@ -91,6 +92,8 @@ def build_contextual_prompt(
     contextes sont normalisés et tronqués dans le même budget pour ne pas alourdir
     le décodeur. Le texte cible est ce qui donne à Whisper le vrai contexte de
     phrase (ex. « une » lu dans le document → « pensée » écrit correctement).
+    `hint` est un indice court calculé en RAM par `ContextMemory` (pluriel,
+    caractère précédent) — jamais une nouvelle lecture de l'écran.
     """
     recent = _clip_tail(" ".join((recent_text or "").split()), max_chars)
     target = _clip_tail(" ".join((target_text or "").split()), max(0, max_chars - len(recent) - 1))
@@ -99,6 +102,8 @@ def build_contextual_prompt(
         parts.append(f"Contexte récent : {recent}")
     if target:
         parts.append(f"Texte cible : {target}")
+    if hint:
+        parts.append(hint.strip())
     if not parts:
         return base or None
     if not base or not base.strip():

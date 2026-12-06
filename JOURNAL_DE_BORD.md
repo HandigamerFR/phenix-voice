@@ -4,6 +4,12 @@
 
 ---
 
+### 48. Mémoire de contexte inter-souffles sans lecture d'écran (06/12 soir)
+
+- **Demande** : l'utilisateur veut que l'application « se souvienne » qu'il y a un pluriel à accorder ou que le caractère précédent ne réclame pas d'espace — sans relire l'écran à chaque souffle (cause des deux blocages UIA).
+- **Implémentation** : `postprocess/context_memory.py` — `ContextMemory.observe()` remplace un état compact (6 derniers mots, dernier caractère non blanc, indice de pluriel) à partir du texte injecté ou du texte UIA **quand il est déjà disponible** ; détection du pluriel par déterminant ou forme -s dont le singulier existe dans Lexique383 (déjà embarqué), aucun étiqueteur, aucun appel système. `prompt_hint()` ajoute un indice court à l'`initial_prompt` via `build_contextual_prompt(hint=...)` ; `preceding_char()` sert de repli à `adapt_typography_to_target` quand UIA est muette (parenthèse tapée à la main, virgule). La mémoire est aussi mise à jour après chaque correction validée (`_remember_context`).
+- **Garde-fou** : tout est en RAM ; aucun nouveau appel UIA/WIN32 sur le chemin chaud. 42 tests ciblés verts (dont pluriel, parenthèse, virgule, prompt), ruff vert. Suite complète en cours. À valider au terrain.
+
 ### 47. Deuxième blocage 06/12 à l'ouverture de la correction — UIA borné par thread + watchdog (06/12 soir)
 
 - **Signalement** : nouvelle tentative avec l'app, 16:06–16:07 ; journal arrêté à **16:07:45** juste après « Je tente deux », avant même le `command_recognized` de « corriger le mot deux ». Témoin bloqué sur transcription GPU, croix inactive. Processus **14780/23324** tués à la demande de l'utilisateur (qui repasse à Dragon en attendant).

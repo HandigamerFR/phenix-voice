@@ -34,6 +34,7 @@ from phenix_voice.postprocess.coherence import (
     adapt_typography_to_target,
     build_contextual_prompt,
 )
+from phenix_voice.postprocess.context_memory import ContextMemory
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
@@ -181,6 +182,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._seen_alternatives: set[str] = set()  # évite de re-proposer la même hypothèse au redit
         self._rejected_grammar: set[str] = set()  # correctifs grammaticaux refusés (session)
         self._target_miss_logged = False  # une seule trace UIA manquée par session
+        self.context_memory = ContextMemory()  # contexte inter-souffles en RAM (sans UIA bloquant)
         self._transcribing_since = 0.0  # horodatage du début de transcription (watchdog)
         self._watchdog = QTimer()
         self._watchdog.timeout.connect(self._check_transcription_watchdog)
@@ -504,6 +506,9 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     )
                 self._stage("target_read")
                 prompt_ctx = self.shadow_buffer.recent_context()
+                # Mémoire de contexte : texte réellement lu si UIA a répondu,
+                # sinon texte déjà dicté. Aucun appel système ici.
+                self.context_memory.observe(target.text if target else prompt_ctx)
                 retrying = bool(self._correction_open)
                 result = self.engine.transcribe(
                     segment,
@@ -511,6 +516,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         self.initial_prompt,
                         prompt_ctx,
                         target_text=target.text if target else None,
+                        hint=self.context_memory.prompt_hint(),
                     ),
                     # Redire pendant une correction doit proposer de NOUVELLES
                     # hypothèses : on force le beam (2 hypothèses complètes).
@@ -1137,6 +1143,11 @@ def _handle_dictation(
             # Le texte UIA a déjà été lu avant la transcription : on réutilise
             # ce cache au lieu de faire une seconde lecture coûteuse.
             preceding = getattr(ctrl, "_last_target_text", "")
+            memory = getattr(ctrl, "context_memory", None)
+            if not preceding and memory is not None:
+                # UIA muette (Chromium) : la mémoire RAM garde le dernier
+                # caractère utile, y compris une parenthèse tapée à la main.
+                preceding = memory.preceding_char()
             if preceding:
                 inject_text = adapt_typography_to_target(inject_text, preceding[-1])
             seg_alternatives = (
@@ -1183,6 +1194,8 @@ def _handle_dictation(
                 alternative_origins=suggestion_origins,
                 audio_pcm=segment,
             )
+            if memory is not None:
+                memory.observe(inject_text)
             if ctrl._spelling_mode:
                 # Miroir dans la fenêtre d'épellation (insertion directe)
                 ctrl.hud.append_spelling_text(inject_text)

@@ -225,6 +225,9 @@ class CorrectionMixin:
         if restore is not None:
             restore()
         old, seg = self.shadow_buffer.replace_last_n(new_text, count, discard_audio=False)
+        remember = getattr(self, "_remember_context", None)
+        if remember is not None:
+            remember(new_text)
         self.injection_logger.log_action(
             "grammar_replacement_applied",
             removed=len(old),
@@ -368,6 +371,12 @@ class CorrectionMixin:
             # Synchroniser le miroir de la fenêtre d'épellation ouverte depuis la correction
             if self._spelling_mode:
                 self.hud.set_spelling_text(self._pending_correction_text)
+
+    def _remember_context(self, text: str) -> None:
+        """Met à jour la mémoire de contexte après une correction validée."""
+        memory = getattr(self, "context_memory", None)
+        if memory is not None and text.strip():
+            memory.observe(text)
 
     def _observe_validated(self, text: str) -> None:
         """Le modèle local n'apprend QUE sur une phrase validée explicitement."""
@@ -597,6 +606,9 @@ class CorrectionMixin:
         restore = getattr(self, "_restore_correction_target_focus", None)
         if restore is not None:
             restore()
+        remember = getattr(self, "_remember_context", None)
+        if remember is not None:
+            remember(new_text)
         shadow = getattr(self, "_shadow_correction", None)
         if shadow is not None:
             count, context, old_target = shadow
