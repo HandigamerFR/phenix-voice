@@ -17,6 +17,7 @@ from phenix_voice.postprocess.grammar import (
     NoOpGrammarChecker,
     build_grammar_checker,
 )
+from phenix_voice.ui.hud import MicState
 
 
 def test_noop_checker_retourne_toujours_vide():
@@ -309,6 +310,21 @@ def test_restoration_du_profil_est_journalisee():
     PhenixVoiceController.restore_profile_snapshot(ctrl, "le profil")
     assert restored == ["avant_correction"]
     assert logs[0][0] == "profile_restored" and logs[0][1]["ok"] is True
+
+
+def test_etat_du_temoin_revient_en_ecoute_a_l_ouverture():
+    """06/12 : la fenêtre ouverte par clic laissait le témoin sur transcription GPU."""
+    states = []
+    ctrl = SimpleNamespace(
+        is_muted=False,
+        is_sleeping=False,
+        hud=SimpleNamespace(set_state=lambda state: states.append(state)),
+    )
+    PhenixVoiceController._restore_listening_state(ctrl)
+    assert states == [MicState.LISTENING]
+    ctrl.is_muted = True
+    PhenixVoiceController._restore_listening_state(ctrl)
+    assert len(states) == 1  # micro coupé : on ne force pas l'écoute
 
 
 def test_corriger_x_replie_sur_le_texte_dicté():

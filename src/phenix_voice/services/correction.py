@@ -21,6 +21,7 @@ from PySide6.QtCore import QTimer
 from phenix_voice.os_control.win32_api import focus_window, user32
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 from phenix_voice.postprocess.homophones import are_homophones
+from phenix_voice.ui.hud import MicState
 
 # Mots d'une phrase (apostrophes incluses), pour la recherche phonétique de repli.
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
@@ -168,6 +169,9 @@ class CorrectionMixin:
         if last is None:
             self.hud.set_transcript("[Aucun segment récent à corriger]", 0.0)
             return
+        helper = getattr(self, "_restore_listening_state", None)
+        if helper is not None:
+            helper()
         self._remember_correction_target()
         self._correction_open = True
         self._learn_on_correction = True
@@ -372,6 +376,19 @@ class CorrectionMixin:
             if self._spelling_mode:
                 self.hud.set_spelling_text(self._pending_correction_text)
 
+    def _restore_listening_state(self) -> None:
+        """Quitte l'état « transcription GPU » quand la correction s'ouvre.
+
+        Retour terrain 06/12 : ouverte par un clic sur le HUD, la fenêtre de
+        correction laissait le témoin sur TRANSCRIBING ; seul le chemin vocal
+        remettait l'état à LISTENING. Respecte micro coupé/veille.
+        """
+        if getattr(self, "is_muted", False) or getattr(self, "is_sleeping", False):
+            return
+        set_state = getattr(self.hud, "set_state", None)
+        if set_state is not None:
+            set_state(MicState.LISTENING)
+
     def _remember_context(self, text: str) -> None:
         """Met à jour la mémoire de contexte après une correction validée."""
         memory = getattr(self, "context_memory", None)
@@ -520,6 +537,9 @@ class CorrectionMixin:
 
     def correct_target(self, target: str, occurrence: int = 0) -> None:
         """« Corriger X » : trouve X dans le document cible et ouvre la correction sur cette plage."""
+        helper = getattr(self, "_restore_listening_state", None)
+        if helper is not None:
+            helper()
         self._bind_reader_target()
         spans = self.target_reader.find(target)
         if not spans:
@@ -708,6 +728,9 @@ class CorrectionMixin:
 
     def _close_correction_bar(self) -> None:
         """Ferme la fenêtre de correction (et la fenêtre d'épellation si elle en dépendait) sans rien injecter."""
+        helper = getattr(self, "_restore_listening_state", None)
+        if helper is not None:
+            helper()
         if self._correction_open:
             self._correction_open = False
             self._pending_correction_text = ""
