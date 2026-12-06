@@ -38,6 +38,11 @@ _CLOSING_BRACKETS = ")]}»"
 # Signes qui ne tolèrent jamais d'espace devant (typographie française).
 NO_SPACE_BEFORE = frozenset(".,;:!?)]}»…«'\"")
 
+# Signes doubles français : espace insécable AVANT, espace ordinaire après.
+_DOUBLE_SIGNS = frozenset(";:!?")
+# Symboles précédés d'une espace insécable (pourcentage, monnaies).
+_NBSP_SYMBOLS = frozenset("%€$£")
+
 
 def adapt_typography_to_target(text: str, preceding_char: str | None) -> str:
     """Ajuste l'espace avant un souffle d'après le **caractère réel** du document cible.
@@ -51,6 +56,18 @@ def adapt_typography_to_target(text: str, preceding_char: str | None) -> str:
     before = preceding_char or ""
     starts_with_space = text[0] in " \t\n"
     first = text[0]
+    # Typographie française (sources 06/12) : espace insécable devant les
+    # signes doubles et les symboles monétaires/%, espace à l'intérieur des
+    # guillemets. On n'ajoute jamais d'espace devant un signe simple.
+    if before and (before.isalnum() or before in _CLOSING_BRACKETS):
+        if first in _DOUBLE_SIGNS or (first in _NBSP_SYMBOLS and before.isdigit()):
+            return "\u00a0" + text.lstrip(" \t")
+        if first == "«":
+            return " " + text.lstrip(" \t")
+        if first == "»":
+            return "\u00a0" + text.lstrip(" \t")
+    if first == "»" and before and not before.isspace():
+        return "\u00a0" + text.lstrip(" \t")
     if first in NO_SPACE_BEFORE:
         # Virgule, point, parenthèse fermante… : jamais d'espace ajouté.
         return text.lstrip(" \t") if starts_with_space else text

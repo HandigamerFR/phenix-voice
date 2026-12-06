@@ -18,12 +18,15 @@ from functools import lru_cache
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
 from phenix_voice.postprocess.coherence import NO_SPACE_BEFORE
+from phenix_voice.postprocess.french_typography import describe_tail
 from phenix_voice.postprocess.homophones import load_homophone_index
 
 _WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*", re.UNICODE)
 _PLURAL_DETERMINERS = frozenset(
     {"les", "des", "ces", "plusieurs", "deux", "trois", "quatre", "cinq", "six", "dix"}
 )
+_FEMININE_DETERMINERS = frozenset({"la", "une", "cette", "toute", "quelque", "mainte"})
+_MASCULINE_DETERMINERS = frozenset({"le", "un", "ce", "tout", "quel", "chaque"})
 # Mots fréquents terminés par -s qui sont des SINGULIERS/invariables : on ne
 # veut pas leur coller un indice « pluriel » (limite connue, documentée).
 _NOT_PLURAL = frozenset(
@@ -105,7 +108,8 @@ class ContextMemory:
         plural: indice de pluriel pour le prochain accord.
         feminine: indice de genre féminin quand le lexique le permet.
         sentence_start: vrai si une majuscule est attendue en tête du prochain mot.
-        special: ``email``, ``url``, ``number`` ou ``""`` pour le dernier token.
+        special: ``email/url``, ``number``, ``mot composé`` ou ``""``.
+        space_rule: règle d'espacement déduite de la fin du texte (typographie FR).
     """
 
     tokens: list[str] = field(default_factory=list)
@@ -114,6 +118,7 @@ class ContextMemory:
     feminine: bool = False
     sentence_start: bool = True
     special: str = ""
+    space_rule: str = ""
 
     def observe(self, text: str) -> None:
         """Remplace l'état par celui du texte qui vient d'être écrit.
@@ -130,6 +135,7 @@ class ContextMemory:
         self.plural = self._detect_plural()
         self.feminine = self._detect_feminine()
         self.special = self._detect_special(text)
+        self.space_rule = describe_tail(text)
 
     def _detect_plural(self) -> bool:
         """Indice de pluriel : déterminant, forme du lexique ou pluriel irrégulier."""
@@ -145,10 +151,15 @@ class ContextMemory:
         return last in _known_plural_forms()
 
     def _detect_feminine(self) -> bool:
-        """Indice de genre quand la famille d'accords contient une forme -e."""
-        if not self.tokens:
+        """Indice de genre : déterminant ou famille d'accords contenant -e."""
+        lowered = [token.casefold() for token in self.tokens]
+        if any(token in _FEMININE_DETERMINERS for token in lowered):
+            return True
+        if any(token in _MASCULINE_DETERMINERS for token in lowered):
             return False
-        last = self.tokens[-1].casefold()
+        if not lowered:
+            return False
+        last = lowered[-1]
         family = set(load_agreement_lexicon().get(last, ()))
         return any(form != last and form.endswith("e") for form in family)
 
@@ -178,13 +189,12 @@ class ContextMemory:
             hints.append("acronyme ou majuscules : garder la casse")
         if self.special:
             hints.append(f"contexte {self.special} : ne pas corriger la casse")
-        if self.last_char in ("(", "[", "{"):
-            hints.append("parenthèse ouvrante : pas d'espace après")
-        elif self.last_char in ("'", "’", "-"):
-            hints.append("élision ou trait d'union : pas d'espace")
+        if self.space_rule:
+            hints.append(self.space_rule)
         elif self.last_char in NO_SPACE_BEFORE:
             hints.append("pas d'espace avant la ponctuation")
-        return " Indice de contexte : " + " ; ".join(hints) + "."
+        # Le prompt Whisper reste court même si plusieurs règles se cumulent.
+        return (" Indice de contexte : " + " ; ".join(hints) + ".")[:220]
 
     def preceding_char(self) -> str:
         """Dernier caractère non blanc à utiliser pour la typographie."""

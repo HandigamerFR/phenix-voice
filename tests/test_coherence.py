@@ -77,6 +77,15 @@ def test_typographie_jamais_d_espace_devant_la_ponctuation():
     assert adapt_typography_to_target(", suite", " ") == ", suite"
 
 
+def test_typographie_francaise_signes_doubles_et_symboles():
+    """Sources 06/12 : espace insécable avant : ; ! ? %, € et guillemets."""
+    assert adapt_typography_to_target("! Attention", "mot") == "\u00a0! Attention"
+    assert adapt_typography_to_target("%", "20") == "\u00a0%"
+    assert adapt_typography_to_target("€", "30") == "\u00a0€"
+    assert adapt_typography_to_target("« oui", "dit") == " « oui"
+    assert adapt_typography_to_target("»", "oui") == "\u00a0»"
+
+
 def test_typographie_apres_parenthere_fermante_et_trait_d_union():
     assert adapt_typography_to_target("suite", ")") == " suite"
     assert adapt_typography_to_target("-fils", "petit") == "-fils"

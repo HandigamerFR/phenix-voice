@@ -61,6 +61,34 @@ def test_casse_et_contextes_specialux():
     assert memory.special == "mot composé"
 
 
+def test_regles_typographiques_francaises():
+    """Signes doubles, guillemets, @, %, unités et ordinaux (sources 06/12)."""
+    from phenix_voice.postprocess.french_typography import (
+        rule_after_char,
+        rule_before_token,
+    )
+
+    assert "pas d'espace" in rule_after_char("@")
+    assert "insécable" in rule_before_token("%")
+    assert "guillemet" in rule_before_token("« citation")
+    assert "ordinal" in rule_before_token("1er")
+    memory = ContextMemory()
+    memory.observe("Attention !")
+    assert "espace après" in memory.space_rule
+    memory.observe("Il fait 20 °C")
+    assert memory.special != "number" or "espace" in memory.space_rule
+    assert memory.prompt_hint().startswith(" Indice de contexte")
+
+
+def test_genre_feminin_et_masculin():
+    """Les déterminants donnent un indice de genre, pas seulement la terminaison."""
+    memory = ContextMemory()
+    memory.observe("la table")
+    assert memory.feminine is True
+    memory.observe("le chaton")
+    assert memory.feminine is False
+
+
 def test_prompt_inclut_l_indice_sans_changer_le_contexte():
     """L'indice court est ajouté au prompt Whisper, en plus du texte récent."""
     prompt = build_contextual_prompt(
