@@ -4,6 +4,14 @@
 
 ---
 
+### 53. RACINE du blocage de « Corriger ça » trouvée par capture de pile (06/12 nuit)
+
+- **Enquête** : l'utilisateur a laissé le processus bloqué en place (PID 18624). `py-spy dump --pid 18624 --nonblocking` (capture conservée dans `C:\Users\laure\AppData\Local\Temp\opencode\pyspy_stuck.txt`) montre le thread `PhenixSTTWorker` dans :
+  `_is_own_window()` → `_remember_correction_target()` → `open_correction_for_last()` → `_handle_open_correction()` → `dispatch_intent()`.
+- **Cause réelle** : `_is_own_window()` appelait `hud.winId()`, `correction_window.winId()` et `spelling_window.winId()` **depuis le thread STT**. Un appel Qt cross-thread attend le thread GUI sans garantie de retour. C'est pour cela que « Corriger X » fonctionnait : `correct_target()` n'appelle pas `_remember_correction_target()`. Les correctifs précédents (journal, UIA, TTL) traitaient des symptômes différents ou des points d'arrêt illusoires (logs asynchrones).
+- **Correctif structurel** : `PhenixHUD.own_hwnds()` calcule les trois HWND une fois dans le thread GUI ; `_refresh_window_cache()` (appelé au démarrage et par le timer watchdog, donc GUI) alimente `_own_hwnds`, `_foreground_hwnd`, `_foreground_title` et le cache du logger. Le thread STT ne lit plus que des entiers : `_is_own_window` est une comparaison d'ensemble, `_remember_correction_target` et `_update_reader_target_from_foreground` ne font plus aucun appel Win32/Qt. Aucun `winId()` ni `GetForegroundWindow()` depuis le worker.
+- **Validation** : 37 tests ciblés verts (dont un test qui échoue explicitement si `winId`/`GetForegroundWindow` sont appelés depuis le STT), smoke HUD offscreen, ruff vert. **Aucune suite complète** (consigne utilisateur). À tester au terrain ; aucune issue fermée.
+
 ### 52. Sixième blocage 06/12 (17:07) — appel Win32 à chaque événement de log (06/12 nuit)
 
 - **Signalement** : « Même chose que précédemment » — la dictée passe, « Corriger ça » bloque encore. Processus **17240/8420** tués.

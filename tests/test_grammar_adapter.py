@@ -312,6 +312,54 @@ def test_restoration_du_profil_est_journalisee():
     assert logs[0][0] == "profile_restored" and logs[0][1]["ok"] is True
 
 
+def test_identification_fenetre_sans_appel_qt_depuis_le_thread_stt(monkeypatch):
+    """RACINE 06/12 : `winId()` cross-thread bloquait « Corriger ça »."""
+
+    def forbidden_win_id():
+        raise AssertionError("winId ne doit jamais etre appele depuis le STT")
+
+    def forbidden_foreground():
+        raise AssertionError("GetForegroundWindow ne doit jamais etre appele depuis le STT")
+
+    monkeypatch.setattr(
+        "phenix_voice.services.correction.user32.GetForegroundWindow", forbidden_foreground
+    )
+    ctrl = SimpleNamespace(
+        _own_hwnds=frozenset({111}),
+        _foreground_hwnd=222,
+        _correction_target_hwnd=0,
+        hud=SimpleNamespace(winId=forbidden_win_id),
+        _is_own_window=lambda hwnd: PhenixVoiceController._is_own_window(ctrl, hwnd),
+    )
+    assert PhenixVoiceController._is_own_window(ctrl, 111) is True
+    assert PhenixVoiceController._is_own_window(ctrl, 222) is False
+    PhenixVoiceController._remember_correction_target(ctrl)
+    assert ctrl._correction_target_hwnd == 222
+
+
+def test_cache_fenetres_alimente_depuis_le_thread_gui(monkeypatch):
+    """Le watchdog GUI remplit le cache ; le STT ne fait que le lire."""
+    monkeypatch.setattr("phenix_voice.services.correction.user32.GetForegroundWindow", lambda: 456)
+    monkeypatch.setattr(
+        "phenix_voice.services.correction.user32.GetWindowTextW",
+        lambda hwnd, buf, size: setattr(buf, "value", "OpenCode") or True,
+    )
+    foreground = []
+    ctrl = SimpleNamespace(
+        hud=SimpleNamespace(own_hwnds=lambda: frozenset({111})),
+        injection_logger=SimpleNamespace(
+            set_foreground=lambda hwnd, title: foreground.append((hwnd, title)),
+            log_action=lambda *_a, **_k: None,
+        ),
+        _is_own_window=lambda hwnd: PhenixVoiceController._is_own_window(ctrl, hwnd),
+    )
+    PhenixVoiceController._refresh_window_cache(ctrl)
+    assert ctrl._own_hwnds == frozenset({111})
+    assert ctrl._foreground_hwnd == 456
+    assert ctrl._foreground_title == "OpenCode"
+    assert foreground == [(456, "OpenCode")]
+
+
 def test_etat_du_temoin_revient_en_ecoute_a_l_ouverture():
     """06/12 : la fenêtre ouverte par clic laissait le témoin sur transcription GPU."""
     states = []

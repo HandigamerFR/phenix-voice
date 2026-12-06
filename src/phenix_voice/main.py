@@ -194,6 +194,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._correction_target_hwnd: int = (
             0  # fenêtre cible à restaurer avant injection de correction manuelle
         )
+        # Cache de fenêtres rempli PAR LE THREAD GUI : le thread STT ne touche
+        # jamais à `winId()` ni à `GetForegroundWindow()` (cause du blocage 06/12).
+        self._own_hwnds: frozenset[int] = frozenset()
+        self._foreground_hwnd = 0
+        self._foreground_title = ""
         self._studio_window: Any = None  # Studio d'étalonnage ouvert depuis l'app
         self._sleep_before_studio = False  # dictée en veille pendant l'étalonnage ?
 
@@ -252,6 +257,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             # Bouton « ✗ Refuser » : la suggestion écartée ne rouvre pas la fenêtre.
             on_reject_grammar=self.reject_grammar_fix,
         )
+        # Premier remplissage du cache de fenêtres depuis le thread GUI.
+        self._refresh_window_cache()
 
         self.segmenter = BreathSegmenter(on_speech_state_change=self._on_speech_state_change)
         self.capture = MicrophoneCapture(
@@ -746,6 +753,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
 
     def _check_transcription_watchdog(self) -> None:
         """Débloque l'indicateur si un souffle reste en transcription trop longtemps."""
+        # Ce timer vit dans le thread GUI : c'est ici (et seulement ici) que l'on
+        # interroge Qt/Win32 pour alimenter le cache utilisé par le thread STT.
+        refresh = getattr(self, "_refresh_window_cache", None)
+        if refresh is not None:
+            refresh()
         since = getattr(self, "_transcribing_since", 0.0)
         if not since or not getattr(self, "_running", False):
             return

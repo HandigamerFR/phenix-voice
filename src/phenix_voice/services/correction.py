@@ -7,6 +7,7 @@ du contrôleur (`self`) : aucun comportement modifié, seul le fichier change.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import re
 import time
@@ -54,52 +55,56 @@ class CorrectionMixin:
             reader.target_hwnd = int(getattr(self, "_correction_target_hwnd", 0) or 0)
 
     def _is_own_window(self, hwnd: int) -> bool:
-        """Vrai si `hwnd` appartient à Phénix (HUD, correction, épellation).
+        """Vrai si `hwnd` est une fenêtre Phénix — comparaison d'entiers purs.
 
-        Une fenêtre Phénix est toujours au premier plan : sans ce filtre, un clic
-        sur le bouton « Corriger ça » mémorisait le HUD comme cible, puis la
-        correction s'insérait dans le champ au lieu du document (retour 05/12).
+        RACINE du blocage 06/12 : cette méthode appelait `winId()` sur des widgets
+        Qt depuis le thread STT. Un appel Qt cross-thread peut attendre le thread
+        GUI indéfiniment. Les HWND sont désormais mis en cache par le thread GUI
+        (voir `_refresh_window_cache`) ; aucun Qt/Win32 ici.
         """
-        if not hwnd:
-            return True
+        return bool(hwnd) and hwnd in getattr(self, "_own_hwnds", frozenset())
+
+    def _refresh_window_cache(self) -> None:
+        """Rafraîchit les HWND depuis le **thread GUI** (timer watchdog).
+
+        C'est le seul endroit autorisé à interroger Qt et la fenêtre active.
+        Le thread STT ne lit ensuite que des entiers déjà calculés.
+        """
         hud = getattr(self, "hud", None)
-        if hud is None:
-            return False
-        for window in (
-            hud,
-            getattr(hud, "correction_window", None),
-            getattr(hud, "spelling_window", None),
-        ):
+        own = getattr(hud, "own_hwnds", None)
+        if own is not None:
             try:
-                if window is not None and int(window.winId()) == hwnd:
-                    return True
-            except (OSError, RuntimeError, AttributeError):
-                continue
-        return False
-
-    def _remember_correction_target(self) -> None:
-        """Mémorise la vraie fenêtre cible (jamais une fenêtre de Phénix)."""
-        try:
-            fg = int(user32.GetForegroundWindow() or 0)
-            if fg and not self._is_own_window(fg):
-                self._correction_target_hwnd = fg
-        except (OSError, RuntimeError, AttributeError):
-            # Le HWND peut être indisponible au moment du clic.
-            pass
-
-    def _update_reader_target_from_foreground(self) -> None:
-        """Donne au lecteur UIA le HWND de la fenêtre réellement active avant dictée.
-
-        Sans cela, `target_reader.target_hwnd` reste 0 pendant la dictée : le
-        lecteur retombe sur le HUD et ne voit jamais le texte tapé par l'utilisateur.
-        """
-        reader = getattr(self, "target_reader", None)
-        if reader is None or not hasattr(reader, "target_hwnd"):
-            return
+                self._own_hwnds = frozenset(int(h) for h in own())
+            except (OSError, TypeError, RuntimeError, ValueError):
+                pass
         try:
             fg = int(user32.GetForegroundWindow() or 0)
         except OSError:
+            fg = 0
+        if fg and not self._is_own_window(fg):
+            self._foreground_hwnd = fg
+            buffer = ctypes.create_unicode_buffer(512)
+            try:
+                user32.GetWindowTextW(fg, buffer, 512)
+                self._foreground_title = (buffer.value or "").strip()
+            except (OSError, AttributeError):
+                self._foreground_title = ""
+        setter = getattr(getattr(self, "injection_logger", None), "set_foreground", None)
+        if setter is not None:
+            setter(fg, getattr(self, "_foreground_title", ""))
+
+    def _remember_correction_target(self) -> None:
+        """Mémorise la cible depuis le cache GUI — aucun appel Win32/Qt ici."""
+        fg = int(getattr(self, "_foreground_hwnd", 0) or 0)
+        if fg and not self._is_own_window(fg):
+            self._correction_target_hwnd = fg
+
+    def _update_reader_target_from_foreground(self) -> None:
+        """Transmet au lecteur UIA le HWND cible déjà mis en cache par le GUI."""
+        reader = getattr(self, "target_reader", None)
+        if reader is None or not hasattr(reader, "target_hwnd"):
             return
+        fg = int(getattr(self, "_foreground_hwnd", 0) or 0)
         if fg and not self._is_own_window(fg):
             reader.target_hwnd = fg
 

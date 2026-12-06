@@ -908,6 +908,17 @@ class PhenixHUD(QWidget):
             on_close=on_close_spelling,
         )
 
+        # HWND de nos propres fenêtres, calculés UNE FOIS ici dans le thread GUI.
+        # Le thread STT ne fait plus jamais `winId()` (cross-thread = blocage).
+        try:
+            self._own_hwnds = frozenset(
+                int(window.winId())
+                for window in (self, self.correction_window, self.spelling_window)
+                if window is not None
+            )
+        except (OSError, RuntimeError, AttributeError, TypeError):
+            self._own_hwnds = frozenset()
+
         # Curseurs des deux champs éditables : écrits EN THREAD GUI par
         # `cursorPositionChanged`, lus par le thread STT via
         # `active_insert_position()` pour l'insertion au curseur en mode
@@ -1229,6 +1240,10 @@ class PhenixHUD(QWidget):
     def reject_grammar(self, key: str) -> None:
         """Délègue le masquage d'une suggestion refusée à la fenêtre de correction."""
         self.correction_window.reject_grammar(key)
+
+    def own_hwnds(self) -> frozenset[int]:
+        """HWND des fenêtres Phénix (à appeler uniquement depuis le thread GUI)."""
+        return self._own_hwnds
 
     def set_correction_edit_text(self, text: str, cursor: int | None = None) -> None:
         """Met à jour le champ de correction avec une proposition dictée (sans l'appliquer).

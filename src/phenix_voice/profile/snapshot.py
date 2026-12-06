@@ -307,6 +307,10 @@ class InjectionTraceLogger:
         """Dissocie le contexte de segment (fin du segment dicté)."""
         self._current_segment = None
 
+    def set_foreground(self, hwnd: int, title: str) -> None:
+        """Reçoit la fenêtre active calculée par le thread GUI (évite un appel Win32)."""
+        self._foreground_cache = (time.monotonic(), int(hwnd or 0), str(title or ""))
+
     def _foreground_cached(self) -> tuple[int, str]:
         """HWND/titre mis en cache 5 s : évite un appel Win32 à chaque événement.
 
