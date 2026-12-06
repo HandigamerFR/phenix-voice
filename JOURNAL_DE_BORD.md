@@ -4,6 +4,13 @@
 
 ---
 
+### 54. Duplication par « Corriger X » et déface par grammaire : même défaut de remplacement (06/12 nuit)
+
+- **Retour utilisateur** : deux messages dictés ; le premier effacé ; le second « quasiment effacé » après application d'un segment puis acceptation d'une correction grammaticale, avec duplication du début du message.
+- **Diagnostic journaux** : 17:38:28 `replace_last_n` **removed=1** mais `text` = tout le message (duplication). 17:33:27 suggestion « car → , car » → `removed=8`, `count=8`, `text` = les 8 souffles concaténés (déface). Cause commune : on construisait le texte corrigé depuis `context` = la phrase entière, tandis que `replace_last_n()` n'effaçait qu'un sous-ensemble de souffles ; ou bien on effacait 8 souffles du ShadowBuffer alors que l'utilisateur avait tapé du texte entre eux, perdu à la réinjection.
+- **Correctif structurel** (`services/correction.py`) : `_tail_replacement(segments, start, end, replacement)` calcule le **plus petit suffixe de souffles** contenant la plage visée et renvoie `(count, prefix, suffix)` ; le texte injecté est toujours `prefix + nouveau + suffix`, donc exactement la queue effacée. Appliqué à `correct_target()` (repli ShadowBuffer, y compris phonétique) et à `_grammar_fixes()` (plus de réécriture de toute la phrase). `_perform_replacement()` utilise le triplet mémorisé au lieu de `context.replace(old_target, …)`.
+- **Validation** : 32 tests ciblés verts (dont « pas de double message », grammaire sur le premier souffle, remplacement exact), ruff vert. **Aucune suite complète** (consigne utilisateur). Le point « nouveau paragraphe = Maj+Entrée pour ne pas envoyer dans les chats » reste noté, non implémenté. Aucune issue fermée.
+
 ### 53. RACINE du blocage de « Corriger ça » trouvée par capture de pile (06/12 nuit)
 
 - **Enquête** : l'utilisateur a laissé le processus bloqué en place (PID 18624). `py-spy dump --pid 18624 --nonblocking` (capture conservée dans `C:\Users\laure\AppData\Local\Temp\opencode\pyspy_stuck.txt`) montre le thread `PhenixSTTWorker` dans :

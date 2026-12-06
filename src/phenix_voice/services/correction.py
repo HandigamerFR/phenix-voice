@@ -14,6 +14,7 @@ import time
 import unicodedata
 import wave
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import sounddevice as sd
@@ -43,6 +44,38 @@ def _grammar_key(bad: str, good: str) -> str:
         )
 
     return f"{folded(bad)}\t{folded(good)}"
+
+
+def _segment_spans(segments: list[Any]) -> list[tuple[int, int, str]]:
+    """Décalage de chaque souffle dans la phrase reconstruite."""
+    spans: list[tuple[int, int, str]] = []
+    cursor = 0
+    for segment in segments:
+        text = segment.injected_text
+        spans.append((cursor, cursor + len(text), text))
+        cursor += len(text)
+    return spans
+
+
+def _tail_replacement(
+    segments: list[Any], start: int, end: int, replacement: str
+) -> tuple[int, str, str]:
+    """Prépare un remplacement qui ne touche QUE les souffles concernés.
+
+    Retourne `(nombre_de_souffles_à_effacer, préfixe, suffixe)`. Le texte injecté
+    sera `préfixe + nouveau + suffixe` : il correspond exactement aux souffles
+    que `replace_last_n()` va effacer. Cela élimine la duplication (« Corriger
+    X » qui réécrivait la phrase entière en n'effaçant qu'un souffle) et le
+    défacement par correction grammaticale (retour 06/12, 17:33).
+    """
+    spans = _segment_spans(segments)
+    index = next((i for i, (s, e, _text) in enumerate(spans) if s < end and e > start), None)
+    if index is None:
+        return 0, "", ""
+    tail = "".join(segment.injected_text for segment in segments[index:])
+    offset = max(0, start - spans[index][0])
+    length = max(0, end - start)
+    return len(segments) - index, tail[:offset], tail[offset + length :]
 
 
 class CorrectionMixin:
@@ -120,13 +153,6 @@ class CorrectionMixin:
         rejected = getattr(self, "_rejected_grammar", set())
         context, segments = self.shadow_buffer.current_sentence()
         issues = self.grammar_checker.check(context)
-        # Décalage cumulé de chaque souffle dans la phrase (pour cibler le dernier).
-        offsets: list[tuple[int, int]] = []
-        cursor = 0
-        for segment in segments:
-            length = len(segment.injected_text)
-            offsets.append((cursor, cursor + length))
-            cursor += length
         fixes: list[tuple[str, str, int, str]] = []
         for issue in issues[:3]:
             if not issue.suggestions:
@@ -138,19 +164,13 @@ class CorrectionMixin:
                 # Déjà refusé, ou simple variation de casse (« Ok » → « OK ») :
                 # l'utilisateur a jugé ces propositions sans intérêt.
                 continue
-            corrected = context[: issue.start] + good + context[issue.end :]
-            count = max(1, len(segments))
-            for index, (start, end) in enumerate(offsets):
-                if start <= issue.start and issue.end <= end and index == len(offsets) - 1:
-                    # Erreur entièrement dans le dernier souffle : on ne remplace
-                    # que lui, en conservant son espace initial et sa casse.
-                    seg_text = segments[index].injected_text
-                    corrected = (
-                        seg_text[: issue.start - start] + good + seg_text[issue.end - start :]
-                    )
-                    count = 1
-                    break
-            fixes.append((f"🔧 {bad} → {good}", corrected, count, key))
+            # On ne réécrit QUE la queue de phrase à partir du souffle qui
+            # contient l'erreur. Le texte injecté correspond exactement aux
+            # souffles que `replace_last_n` effacera (anti-déplacement 06/12).
+            count, prefix, suffix = _tail_replacement(segments, issue.start, issue.end, good)
+            if count <= 0:
+                continue
+            fixes.append((f"🔧 {bad} → {good}", prefix + good + suffix, count, key))
         return fixes
 
     def reject_grammar_fix(self, key: str) -> None:
@@ -577,15 +597,11 @@ class CorrectionMixin:
                 restore = getattr(self, "_restore_correction_target_focus", None)
                 if restore is not None:
                     restore()
-                cursor = 0
-                count = 0
-                for seg in segments:
-                    length = len(seg.injected_text)
-                    if cursor < end and cursor + length > start:
-                        count += 1
-                    cursor += length
+                count, prefix, suffix = _tail_replacement(segments, start, end, context[start:end])
                 found_text = context[start:end]
-                self._shadow_correction = (count, context, found_text)
+                # On mémorise la queue exacte qui sera effacée, pas la phrase
+                # entière : sinon « Corriger X » duplique le début du message.
+                self._shadow_correction = (count, prefix, suffix)
                 self._correction_open = True
                 self._pending_correction_text = found_text
                 self.hud.show_correction_panel(
@@ -636,8 +652,8 @@ class CorrectionMixin:
             remember(new_text)
         shadow = getattr(self, "_shadow_correction", None)
         if shadow is not None:
-            count, context, old_target = shadow
-            corrected = context.replace(old_target, new_text, 1)
+            count, prefix, suffix = shadow
+            corrected = prefix + new_text + suffix
             self.shadow_buffer.replace_last_n(corrected, count, discard_audio=False)
             self._shadow_correction = None
             self.injection_logger.log_action(

@@ -10,7 +10,7 @@ import numpy as np
 
 from phenix_voice.main import PhenixVoiceController
 from phenix_voice.os_control.shadow_buffer import ShadowBuffer, ShadowSegment
-from phenix_voice.services.correction import _grammar_key
+from phenix_voice.services.correction import _grammar_key, _tail_replacement
 from phenix_voice.postprocess.grammar import (
     GrammalecteChecker,
     GrammarIssue,
@@ -373,6 +373,74 @@ def test_etat_du_temoin_revient_en_ecoute_a_l_ouverture():
     ctrl.is_muted = True
     PhenixVoiceController._restore_listening_state(ctrl)
     assert len(states) == 1  # micro coupé : on ne force pas l'écoute
+
+
+def test_remplacement_ne_cree_pas_de_double_message():
+    """06/12 : effacer 1 souffle mais injecter toute la phrase dupliquait le début."""
+    segments = [
+        SimpleNamespace(injected_text="Premier souffle "),
+        SimpleNamespace(injected_text="deuxième souffle"),
+        SimpleNamespace(injected_text=" troisième"),
+    ]
+    count, prefix, suffix = _tail_replacement(segments, 0, 7, "Premier")
+    assert count == 3
+    assert prefix == ""
+    assert suffix == " souffle deuxième souffle troisième"
+
+
+def test_grammaire_ne_reecrit_pas_les_souffles_intacts():
+    """Une suggestion sur le 1er souffle ne doit pas effacer le reste du message."""
+    tail = "car j'ai continué"
+    segments = [
+        SimpleNamespace(injected_text=tail[:3]),
+        SimpleNamespace(injected_text=tail[3:]),
+    ]
+    fix = GrammarIssue(start=0, end=3, message="Virgule", suggestions=(", car",))
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(current_sentence=lambda: (tail, segments)),
+        grammar_checker=SimpleNamespace(check=lambda _text: [fix]),
+        _rejected_grammar=set(),
+    )
+    fixes = PhenixVoiceController._grammar_fixes(ctrl)
+    assert len(fixes) == 1
+    assert fixes[0][2] == 2
+    assert fixes[0][1] == ", car j'ai continué"
+
+
+def test_perform_replacement_injecte_exactement_les_souffles_effaces():
+    """Garde-fou anti-duplication : texte injecté == souffles effacés corrigés."""
+    calls = []
+    segments = [
+        SimpleNamespace(injected_text="AAA "),
+        SimpleNamespace(injected_text="BBB "),
+        SimpleNamespace(injected_text="CCC"),
+    ]
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: ("AAA BBB CCC", segments),
+            replace_last_n=lambda text, count, discard_audio=False: calls.append((text, count)),
+        ),
+        target_reader=SimpleNamespace(find=lambda _text: []),
+        _bind_reader_target=lambda: None,
+        _restore_correction_target_focus=lambda: None,
+        _restore_listening_state=lambda: None,
+        _remember_context=lambda _text: None,
+        _shadow_correction=None,
+        _uia_correction_span=None,
+        _correction_open=True,
+        _learn_on_correction=True,
+        hud=SimpleNamespace(
+            show_correction_panel=lambda *_a, **_k: None,
+            set_transcript=lambda *_a: None,
+            hide_correction_panel=lambda: None,
+            hide_symbol_choice=lambda: None,
+        ),
+        injection_logger=SimpleNamespace(log_action=lambda *_a, **_k: None),
+        _close_correction_bar=lambda: None,
+    )
+    PhenixVoiceController.correct_target(ctrl, "AAA", 0)
+    PhenixVoiceController._perform_replacement(ctrl, "AAA!", True)
+    assert calls == [("AAA! BBB CCC", 3)]
 
 
 def test_corriger_x_replie_sur_le_texte_dicté():
