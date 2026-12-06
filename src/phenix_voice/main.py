@@ -184,6 +184,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._target_miss_logged = False  # une seule trace UIA manquée par session
         self.context_memory = ContextMemory()  # contexte inter-souffles en RAM (sans UIA bloquant)
         self._transcribing_since = 0.0  # horodatage du début de transcription (watchdog)
+        self._last_stage = ""  # dernière étape atteinte, jointe au diagnostic de blocage
         self._watchdog = QTimer()
         self._watchdog.timeout.connect(self._check_transcription_watchdog)
         self._watchdog.start(2000)
@@ -553,12 +554,14 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         arbitrated=arbitrated.best_text,
                     )
                     arbitrated = replace(arbitrated, best_text="", ranked_alternatives=[])
+                self._stage("hallucination_checked")
 
                 # Chantier cœur : utiliser le score de plausibilité aussi en dictée
                 # directe, sauf quand le filet acoustique a déjà tranché une
                 # commande vitale. On ne remplace que sur marge nette.
                 personal = load_personal_vocabulary()
                 frequencies = load_choice_frequencies()
+                self._stage("scoring_loaded")
                 if fp_match is None and arbitrated.ranked_alternatives:
                     context_text = " ".join(
                         part for part in (prompt_ctx, target.text if target else "") if part
@@ -580,6 +583,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                             after=chosen,
                         )
                         arbitrated = replace(arbitrated, best_text=chosen)
+                self._stage("reranked")
 
                 if not arbitrated.best_text:
                     if not self.is_sleeping and not self.is_muted:
@@ -593,6 +597,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     # entre souffles (pas de majuscule automatique en tête de souffle).
                     previous_text=recent_ctx,
                 )
+                self._stage("processed")
 
                 # Alternatives de correction nettoyées avec les MÊMES règles que le
                 # texte dicté (ponctuation dictée, symboles, casse/espaces), choix
@@ -647,6 +652,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     self._seen_alternatives.update(cleaned_alts)
                     arbitrated = replace(arbitrated, ranked_alternatives=cleaned_alts)
                 self._stage("alternatives")
+
+                self._stage("alternatives_ready")
 
                 # Issue #10 : une seule source de vérité, `logs/session_trace.jsonl`
                 # (écrit par `trace_logger`, avec latence et alternatives).
@@ -718,6 +725,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
 
     def _stage(self, stage: str) -> None:
         """Journalise l'étape atteinte par un souffle (diagnostic des blocages)."""
+        self._last_stage = stage
         if os.environ.get("PHENIX_TRACE_STAGES", "1") == "0":
             return
         self.injection_logger.log_action("stt_stage", stage=stage)
@@ -731,7 +739,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         if elapsed < _STT_STALL_S:
             return
         self._transcribing_since = 0.0
-        self.injection_logger.log_action("transcription_stalled", seconds=round(elapsed, 1))
+        self.injection_logger.log_action(
+            "transcription_stalled",
+            seconds=round(elapsed, 1),
+            stage=getattr(self, "_last_stage", ""),
+        )
         if not self.is_muted and not self.is_sleeping:
             self.hud.set_state(MicState.LISTENING)
         self.hud.set_transcript(

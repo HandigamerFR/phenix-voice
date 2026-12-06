@@ -117,6 +117,17 @@ def test_appel_uia_borne_rend_la_main_et_le_diagnostic():
     assert reader.last_diagnostic == "uia-timeout"
 
 
+def test_coupe_circuit_apres_un_timeout():
+    """Après un blocage UIA, on ne crée plus de thread COM qui ne revient pas."""
+    import time
+
+    reader = UIAReader()
+    assert reader._bounded(lambda: time.sleep(0.3), 0.05, "repli") == "repli"
+    assert reader.disabled is True
+    assert reader.read() is None
+    assert reader.last_diagnostic == "uia-desactive-apres-timeout"
+
+
 def test_uia_reader_sans_controle_retourne_rien(monkeypatch):
     monkeypatch.setitem(
         sys.modules, "uiautomation", SimpleNamespace(GetFocusedControl=lambda: None)

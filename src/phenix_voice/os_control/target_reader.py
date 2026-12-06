@@ -81,6 +81,9 @@ class UIAReader:
     def __init__(self) -> None:
         self.target_hwnd = 0  # HWND mémorisé lors de l'ouverture de la correction
         self.last_diagnostic = "uia-non-appele"  # pour le journal, jamais le texte lui-même
+        # Coupe-circuit : après un premier blocage, on arrête de créer des
+        # threads COM qui ne reviennent jamais (retour terrain 06/12, 3e cas).
+        self.disabled = False
 
     def _bounded(self, action: Any, timeout: float, fallback: Any) -> Any:
         """Exécute un appel UIA dans un thread daemon avec un délai maximal.
@@ -90,6 +93,9 @@ class UIAReader:
         GUI reste vivant ; le thread bloqué est daemon et n'empêche pas la sortie.
         """
         result: list[Any] = []
+        if self.disabled:
+            self.last_diagnostic = "uia-desactive-apres-timeout"
+            return fallback
 
         def worker() -> None:
             try:
@@ -110,6 +116,7 @@ class UIAReader:
         thread.join(timeout)
         if not result:
             self.last_diagnostic = "uia-timeout"
+            self.disabled = True
             return fallback
         return result[0]
 

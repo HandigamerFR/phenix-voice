@@ -53,12 +53,30 @@ def _edit_distance(a: str, b: str) -> int:
     return prev[-1]
 
 
+_FREQUENCY_CACHE: dict[tuple[str, int, int], Counter[str]] = {}
+
+
 def load_choice_frequencies(log_path: str | Path = "logs/injection_trace.jsonl") -> Counter[str]:
-    """Compte les mots des corrections réellement appliquées (journal local)."""
+    """Compte les mots des corrections appliquées (journal local), avec cache.
+
+    Le journal grandit à chaque souffle ; le relire intégralement à chaque fois
+    est inutile et coûteux (retour terrain 06/12). La clé de cache contient la
+    taille et le mtime : une correction validée est donc bien prise en compte.
+    """
     frequencies: Counter[str] = Counter()
     path = Path(log_path)
     if not path.exists():
         return frequencies
+    try:
+        stat = path.stat()
+    except OSError:
+        return frequencies
+    key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    cached = _FREQUENCY_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if len(_FREQUENCY_CACHE) > 8:
+        _FREQUENCY_CACHE.clear()
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -71,6 +89,7 @@ def load_choice_frequencies(log_path: str | Path = "logs/injection_trace.jsonl")
                 frequencies[_key(word)] += 1
     except OSError:
         return Counter()
+    _FREQUENCY_CACHE[key] = frequencies
     return frequencies
 
 

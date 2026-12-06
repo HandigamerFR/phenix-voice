@@ -55,6 +55,19 @@ def test_frequences_lues_depuis_le_journal(tmp_path):
     assert load_choice_frequencies(log)["dictee"] == 1
 
 
+def test_frequences_mises_en_cache_mais_rafraichies(tmp_path):
+    """Une nouvelle correction validée doit être visible malgré le cache."""
+    log = tmp_path / "trace.jsonl"
+    log.write_text(
+        '{"action":"replace_last_inject","text":" une phrase dictee"}\n', encoding="utf-8"
+    )
+    assert load_choice_frequencies(log)["dictee"] == 1
+    assert load_choice_frequencies(log)["dictee"] == 1  # cache
+    with log.open("a", encoding="utf-8") as fh:
+        fh.write('{"action":"replace_last_inject","text":" une autre dictee"}\n')
+    assert load_choice_frequencies(log)["dictee"] == 2
+
+
 def test_dictee_directe_remplace_si_marge_suffisante():
     base = "une phrase dicter"
     context = "une phrase dictee"

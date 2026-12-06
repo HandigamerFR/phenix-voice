@@ -4,6 +4,13 @@
 
 ---
 
+### 49. Troisième blocage 06/12 (16:41) — étapes fines, coupe-circuit UIA, cache des fréquences (06/12 nuit)
+
+- **Signalement** : dictée directe dans OpenCode sans problème ; ouverture de la fenêtre de correction et « Corriger ça » bloquent à nouveau (témoin transcription GPU, croix inactive). « Corriger le mot X » passe. Processus **5896/9704** tués.
+- **Diagnostic** : avec `stt_stage`, le souffle bloqué s'arrête à **16:41:17 juste après `arbitrated`**, avant `alternatives` et avant le routage — donc **pas** dans `open_correction_for_last()` elle-même, mais dans le traitement post-arbitrage (vérification hallucination / rerank / chargement des fréquences / nettoyage des alternatives).
+- **Correctifs** : étapes fines ajoutées (`hallucination_checked`, `scoring_loaded`, `reranked`, `processed`, `alternatives_ready`) et `transcription_stalled` journalise désormais `stage=_last_stage` — le prochain test dira exactement où ça s'arrête. Coupe-circuit `UIAReader.disabled` : après un premier `uia-timeout`, aucun nouveau thread COM n'est créé (le contexte vient alors du ShadowBuffer). `load_choice_frequencies()` met en cache le comptage du journal avec clé `(taille, mtime)` : une correction validée reste prise en compte, mais le fichier de 4,7 Mo n'est plus relu à chaque souffle.
+- **Validation** : 31 tests ciblés verts (dont cache rafraîchi et coupe-circuit), ruff vert. Suite complète en cours. Aucune issue fermée.
+
 ### 48. Mémoire de contexte inter-souffles sans lecture d'écran (06/12 soir)
 
 - **Demande** : l'utilisateur veut que l'application « se souvienne » qu'il y a un pluriel à accorder ou que le caractère précédent ne réclame pas d'espace — sans relire l'écran à chaque souffle (cause des deux blocages UIA).
