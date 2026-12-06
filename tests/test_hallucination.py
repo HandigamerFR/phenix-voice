@@ -21,6 +21,13 @@ def test_dictee_ordinaire_est_conservee():
     assert not is_hallucination("")
 
 
+def test_texte_hallucine_tres_long_reste_analyse_sans_blocage():
+    """06/12 : un texte STT démesuré ne doit pas figer le filtre."""
+    long_text = "Sous-titrage Radio-Canada " + "bla " * 20000
+    assert is_hallucination(long_text) is True
+    assert is_hallucination("bonjour " * 20000) is False
+
+
 def test_alternatives_parasites_sont_ecartees():
     """Les hypothèses de sous-titrage ne doivent pas réapparaître dans la boîte."""
     result = filter_hallucinations([" sous-titrage Radio-Canada", " une phrase"])

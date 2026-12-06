@@ -4,6 +4,13 @@
 
 ---
 
+### 50. Quatrième blocage 06/12 (16:56) — filtre anti-hallucination saturé par un texte STT trop long
+
+- **Signalement** : « Ok », « Viens, Guille ! » dictés sans incident ; le souffle suivant (« Corriger ça » pour insérer une virgule) bloque à nouveau. Processus **15628/10088** tués.
+- **Diagnostic** : les étapes fines montrent `segment_start → target_read → transcribed → arbitrated`, puis **plus aucun `hallucination_checked`** : le blocage est dans `is_hallucination()` (normalisation NFKD + regex sur toute la chaîne). Hypothèse : Whisper a produit un texte de répétition très long sur cette commande.
+- **Correctifs** : `hallucination._fold()` ne traite plus que les **2 000 premiers caractères** ; le texte arbitré est borné à 2 000 caractères avec log `stt_text_capped` ; étapes `hallucination_raw` et `hallucination_arb` ajoutées pour séparer les deux appels au filtre.
+- **Validation** : 17 tests ciblés verts (dont texte de 80 000 caractères), ruff vert. Suite complète en cours. Aucune issue fermée.
+
 ### 49. Troisième blocage 06/12 (16:41) — étapes fines, coupe-circuit UIA, cache des fréquences (06/12 nuit)
 
 - **Signalement** : dictée directe dans OpenCode sans problème ; ouverture de la fenêtre de correction et « Corriger ça » bloquent à nouveau (témoin transcription GPU, croix inactive). « Corriger le mot X » passe. Processus **5896/9704** tués.

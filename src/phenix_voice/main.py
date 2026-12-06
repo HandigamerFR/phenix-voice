@@ -544,9 +544,19 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 )
                 self._stage("arbitrated")
 
+                # Garde-fou 06/12 : un texte STT démesuré (hallucination qui se
+                # répète) faisait bloquer l'analyse. On borne AVANT tout travail.
+                self._stage("hallucination_raw")
+                if len(arbitrated.best_text) > 2000:
+                    self.injection_logger.log_action(
+                        "stt_text_capped", length=len(arbitrated.best_text)
+                    )
+                    arbitrated = replace(arbitrated, best_text=arbitrated.best_text[:2000])
+
                 # Hallucination Whisper connue (14/11, 05/12) : sur du bruit, le
                 # décodeur écrit « Sous-titrage … Radio-Canada ». On rejette le
                 # souffle AVANT insertion et avant commande, sans toucher à l'audio.
+                self._stage("hallucination_arb")
                 if is_hallucination(result.text) or is_hallucination(arbitrated.best_text):
                     self.injection_logger.log_action(
                         "hallucination_discarded",
