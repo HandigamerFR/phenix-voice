@@ -55,7 +55,7 @@ def test_frequences_lues_depuis_le_journal(tmp_path):
     assert load_choice_frequencies(log)["dictee"] == 1
 
 
-def test_frequences_mises_en_cache_mais_rafraichies(tmp_path):
+def test_frequences_mises_en_cache_mais_rafraichies(tmp_path, monkeypatch):
     """Une nouvelle correction validée doit être visible malgré le cache."""
     log = tmp_path / "trace.jsonl"
     log.write_text(
@@ -65,6 +65,8 @@ def test_frequences_mises_en_cache_mais_rafraichies(tmp_path):
     assert load_choice_frequencies(log)["dictee"] == 1  # cache
     with log.open("a", encoding="utf-8") as fh:
         fh.write('{"action":"replace_last_inject","text":" une autre dictee"}\n')
+    # On simule l'expiration du TTL (30 s en production).
+    monkeypatch.setattr("phenix_voice.postprocess.suggestion_scorer._FREQUENCY_TTL_S", 0.0)
     assert load_choice_frequencies(log)["dictee"] == 2
 
 

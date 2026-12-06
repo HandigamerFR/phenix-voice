@@ -4,6 +4,13 @@
 
 ---
 
+### 51. Cinquième blocage 06/12 (17:02) — relecture du journal à chaque souffle
+
+- **Signalement** : « Je tente une correction immédiatement après ce souffle. » dicté normalement, puis « Corriger ça » bloque encore. Processus **18816/11088** tués.
+- **Diagnostic** : les étapes fines passent `hallucination_raw/arb/checked`, puis s'arrêtent **avant `scoring_loaded`** : blocage dans `load_personal_vocabulary()` ou `load_choice_frequencies()`. Cause identifiée pour le second : le cache clé `(mtime, taille)` était invalidé à chaque `stt_stage` (chaque événement modifie le journal), donc le fichier de ~5 Mo était relu et reparsé à chaque souffle.
+- **Correctifs** : `load_choice_frequencies()` passe à un **cache TTL de 30 s** (une correction validée est prise en compte au plus tard 30 s après) ; `load_personal_vocabulary()` reçoit le même cache TTL. Tests adaptés pour simuler l'expiration.
+- **Validation** : 20 tests ciblés verts, ruff vert. Suite complète en cours. Aucune issue fermée.
+
 ### 50. Quatrième blocage 06/12 (16:56) — filtre anti-hallucination saturé par un texte STT trop long
 
 - **Signalement** : « Ok », « Viens, Guille ! » dictés sans incident ; le souffle suivant (« Corriger ça » pour insérer une virgule) bloque à nouveau. Processus **15628/10088** tués.
