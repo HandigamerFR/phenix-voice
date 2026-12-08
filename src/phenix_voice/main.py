@@ -173,9 +173,10 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
 
         # État du volet de correction Phase 2
         self._correction_open = False
-        self._learn_on_correction = (
-            True  # True = Corriger & Apprendre (LoRA), False = Annuler sans apprendre
-        )
+        # Retour 08/12 : les corrections validées avec le système actuel ne
+        # sont pas fiables pour un futur fine-tuning. On n'apprend QUE sur
+        # activation explicite (bouton, ou PHENIX_LEARN_ON_CORRECTION=1).
+        self._learn_on_correction = os.environ.get("PHENIX_LEARN_ON_CORRECTION", "0") == "1"
         self._help_visible = False
         self._pending_correction_text = ""
         self._pending_correction_count = 1  # souffles visés par une proposition grammaticale
@@ -223,7 +224,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self.grammar_checker = build_grammar_checker()
         # Modèle de langue local : base générale + affinage sur corrections validées.
         self.language_model = LocalLanguageModel()
-        self.language_model.seed(validated_sentences())
+        # Les phrases validées avec l'ancien système de correction sont mises
+        # en quarantaine : on ne les réinjecte dans le modèle que sur décision
+        # explicite, après amélioration du système de correction.
+        if os.environ.get("PHENIX_USE_VALIDATED_CORRECTIONS", "0") == "1":
+            self.language_model.seed(validated_sentences())
         self.processor = HybridPunctuationProcessor(enable_strict_dictionary=strict_dictionary)
         self.protector = AcousticCommandProtector()
         self.engine: WhisperDirectMLEngine | None = None

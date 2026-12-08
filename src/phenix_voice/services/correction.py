@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import re
 import time
 import unicodedata
@@ -205,7 +206,8 @@ class CorrectionMixin:
             helper()
         self._remember_correction_target()
         self._correction_open = True
-        self._learn_on_correction = True
+        # Ne pas réactiver l'apprentissage à chaque ouverture : l'utilisateur
+        # doit le choisir explicitement (retour 08/12).
         self._pending_correction_text = last.injected_text.strip()
         self.hud.hide_symbol_choice()
         # Issue #25 : lecture seule du document cible (jamais le contenu dans les logs).
@@ -422,7 +424,9 @@ class CorrectionMixin:
             memory.observe(text)
 
     def _observe_validated(self, text: str) -> None:
-        """Le modèle local n'apprend QUE sur une phrase validée explicitement."""
+        """N'alimente le modèle local que si l'utilisateur a réautorisé ces données."""
+        if os.environ.get("PHENIX_USE_VALIDATED_CORRECTIONS", "0") != "1":
+            return
         model = getattr(self, "language_model", None)
         if model is not None and text.strip():
             model.observe(text)
@@ -824,7 +828,13 @@ class CorrectionMixin:
         `kind="textual"` : correction de règle de texte (ponctuation/casse/espace)
         — journalisée pour diagnostic SANS échantillon audio (`audio_pcm=None`),
         afin de ne jamais polluer l'apprentissage acoustique.
+
+        Retour 08/12 : l'utilisateur ne veut plus qu'aucune correction validée
+        avec le système actuel alimente le futur fine-tuning. Il faut réautoriser
+        explicitement avec `PHENIX_USE_VALIDATED_CORRECTIONS=1`.
         """
+        if os.environ.get("PHENIX_USE_VALIDATED_CORRECTIONS", "0") != "1":
+            return
         try:
             out_dir = Path("user_data/corrections_learned")
             out_dir.mkdir(parents=True, exist_ok=True)

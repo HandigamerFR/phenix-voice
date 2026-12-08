@@ -4,6 +4,13 @@
 
 ---
 
+### 61. Quarantaine des corrections validées avec l'ancien système (08/12 soir)
+
+- **Demande** : l'utilisateur a dû valider une correction fausse pour avancer ; les corrections acceptées jusqu'ici ne reflètent donc pas forcément son intention. Il ne veut pas qu'elles alimentent un futur fine-tuning, et veut repartir de zéro après amélioration du système de correction. Un premier fine-tuning manuel avait pourtant rendu la reconnaissance acceptable, mais il ne peut plus corriger chaque erreur à la main.
+- **Mesure conservatoire** : `tools/quarantine_validated_corrections.py` déplace **221 fichiers** (`corrections_log.jsonl` + WAV + `language_model.json`) dans `user_data/corrections_learned/quarantine_20261208_175406/` et `language_model.quarantine_*.json`. Rien n'est supprimé, tout est réversible.
+- **Barrière logique** : apprentissage désactivé par défaut (`_learn_on_correction = PHENIX_LEARN_ON_CORRECTION=1`) et ouverture de la correction ne le réactive plus. `validated_sentences()` n'ensemence plus le modèle, `load_choice_frequencies()` renvoie un compteur vide et `_save_learned_correction_sample()` / `_observe_validated()` ne font rien, sauf `PHENIX_USE_VALIDATED_CORRECTIONS=1`. Les validations actuelles ne polluent donc plus rien.
+- **Validation** : 42 tests ciblés verts (dont défaut désactivé), ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 60. Curseur après remplacement UIA et correction forcing une fausse validation (08/12 soir)
 
 - **Retour terrain** : après la première correction, le curseur revenait au début de la phrase. Le journal confirme un `uia_replacement_applied` à 17:00:09 : `ValuePattern.SetValue()` reconstruisait tout le document et remettait le curseur à zéro. L'utilisateur a aussi dû valider une correction fausse pour pouvoir avancer après un échec de « Corriger X » (le dernier événement exploitable est un `scratch` « Effacer ça » à 17:37:55, puis un clic).

@@ -390,6 +390,20 @@ def test_cache_fenetres_alimente_depuis_le_thread_gui(monkeypatch):
     assert foreground == [(456, "OpenCode")]
 
 
+def test_modele_local_ignore_les_validations_par_defaut(monkeypatch):
+    """08/12 : plus aucune correction validée avec l'ancien système dans le modèle."""
+    monkeypatch.delenv("PHENIX_USE_VALIDATED_CORRECTIONS", raising=False)
+    observed = []
+    ctrl = SimpleNamespace(
+        language_model=SimpleNamespace(observe=lambda text: observed.append(text))
+    )
+    PhenixVoiceController._observe_validated(ctrl, "texte validé")
+    assert observed == []
+    monkeypatch.setenv("PHENIX_USE_VALIDATED_CORRECTIONS", "1")
+    PhenixVoiceController._observe_validated(ctrl, "texte validé")
+    assert observed == ["texte validé"]
+
+
 def test_etat_du_temoin_revient_en_ecoute_a_l_ouverture():
     """06/12 : la fenêtre ouverte par clic laissait le témoin sur transcription GPU."""
     states = []

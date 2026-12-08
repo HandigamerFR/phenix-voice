@@ -46,7 +46,8 @@ def test_combinaisons_relegees_en_fin():
     assert result[0] == "mot simple"
 
 
-def test_frequences_lues_depuis_le_journal(tmp_path):
+def test_frequences_lues_depuis_le_journal(tmp_path, monkeypatch):
+    monkeypatch.setenv("PHENIX_USE_VALIDATED_CORRECTIONS", "1")
     log = tmp_path / "trace.jsonl"
     log.write_text(
         '{"action":"replace_last_inject","text":" une phrase dictee"}\n',
@@ -57,6 +58,7 @@ def test_frequences_lues_depuis_le_journal(tmp_path):
 
 def test_frequences_mises_en_cache_mais_rafraichies(tmp_path, monkeypatch):
     """Une nouvelle correction validée doit être visible malgré le cache."""
+    monkeypatch.setenv("PHENIX_USE_VALIDATED_CORRECTIONS", "1")
     log = tmp_path / "trace.jsonl"
     log.write_text(
         '{"action":"replace_last_inject","text":" une phrase dictee"}\n', encoding="utf-8"
@@ -68,6 +70,13 @@ def test_frequences_mises_en_cache_mais_rafraichies(tmp_path, monkeypatch):
     # On simule l'expiration du TTL (30 s en production).
     monkeypatch.setattr("phenix_voice.postprocess.suggestion_scorer._FREQUENCY_TTL_S", 0.0)
     assert load_choice_frequencies(log)["dictee"] == 2
+
+
+def test_frequences_desactivees_par_defaut(tmp_path):
+    """Les validations de l'ancien système ne sont plus utilisées aveuglément."""
+    log = tmp_path / "trace.jsonl"
+    log.write_text('{"action":"replace_last_inject","text":" dictee"}\n', encoding="utf-8")
+    assert not load_choice_frequencies(log)
 
 
 def test_dictee_directe_remplace_si_marge_suffisante():

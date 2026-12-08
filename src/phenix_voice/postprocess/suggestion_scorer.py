@@ -10,6 +10,7 @@ aveugle : les poids sont constants, seules les données viennent de l'utilisateu
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import unicodedata
@@ -69,6 +70,10 @@ def load_choice_frequencies(log_path: str | Path = "logs/injection_trace.jsonl")
     validée est donc prise en compte au plus tard 30 s après.
     """
     frequencies: Counter[str] = Counter()
+    # Retour 08/12 : les corrections validées avec l'ancien système ne sont
+    # pas fiables. Leur fréquence n'alimente le score que sur activation.
+    if os.environ.get("PHENIX_USE_VALIDATED_CORRECTIONS", "0") != "1":
+        return frequencies
     path = Path(log_path)
     if not path.exists():
         return frequencies
