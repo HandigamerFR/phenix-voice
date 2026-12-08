@@ -17,6 +17,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
+from phenix_voice.postprocess.dragon_vocab import is_known_word
+
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
 _EMAIL_RE = re.compile(r"\S*@\S+|\bwww\.\S+|\bhttps?://\S+", re.IGNORECASE)
 _DIGIT_RE = re.compile(r"\d+")
@@ -106,7 +108,11 @@ def score_candidate(
         return 0.0
     personal = {_key(w) for w in personal_words}
     freq = frequencies or Counter()
-    valid_ratio = sum(1.0 for w in words if _key(w) in personal or is_valid(w)) / len(words)
+    # Un mot reconnu par le vocabulaire Dragon est considéré valide même si
+    # Grammalecte ne le connaît pas (signal faible, jamais de suppression).
+    valid_ratio = sum(
+        1.0 for w in words if _key(w) in personal or is_valid(w) or is_known_word(w)
+    ) / len(words)
     context_words = {_key(w) for w in _words(context)}
     overlap = sum(1.0 for w in words if _key(w) in context_words) / len(words)
     longest = max(len(alternative), len(base), 1)
