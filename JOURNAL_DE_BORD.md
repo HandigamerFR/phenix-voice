@@ -4,6 +4,12 @@
 
 ---
 
+### 60. Curseur après remplacement UIA et correction forcing une fausse validation (08/12 soir)
+
+- **Retour terrain** : après la première correction, le curseur revenait au début de la phrase. Le journal confirme un `uia_replacement_applied` à 17:00:09 : `ValuePattern.SetValue()` reconstruisait tout le document et remettait le curseur à zéro. L'utilisateur a aussi dû valider une correction fausse pour pouvoir avancer après un échec de « Corriger X » (le dernier événement exploitable est un `scratch` « Effacer ça » à 17:37:55, puis un clic).
+- **Correctif** : `TargetReader._replace_impl()` ne fait plus de `SetValue`. Il sélectionne la plage via TextPattern puis envoie les caractères avec `SendInput` : la mise en forme est conservée et le curseur reste après le texte inséré. Test adapté : on vérifie les événements envoyés et que `SetValue` n'est plus appelé.
+- **Reste ouvert** : l'échec de « Corriger X » qui oblige à valider une fausse correction n'est pas encore reproduit de façon déterministe (pas de `correction_target_found` correspondant dans le journal). À re-tester au terrain. 40 tests ciblés verts, ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 59. Mode strict opt-in et issue #36 (08/12)
 
 - **Demande** : quand le vocabulaire sera fiable, Phénix ne doit plus jamais écrire de mot sans queue ni tête : au pire rien n'est écrit, et le mode épellation ajoute le nouveau mot au dictionnaire.

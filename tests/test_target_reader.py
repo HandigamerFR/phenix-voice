@@ -178,10 +178,18 @@ def test_uia_trouve_occurrences_et_remplace(monkeypatch):
         ControlFromHandle=lambda hwnd: control,
     )
     monkeypatch.setitem(sys.modules, "uiautomation", fake)
+    sent = []
+    monkeypatch.setattr(
+        "phenix_voice.os_control.target_reader._send_inputs",
+        lambda events: sent.extend(events) or len(events),
+    )
     reader = UIAReader()
     reader.target_hwnd = 12345
     spans = reader.find("alpha")
     assert [(s.start, s.end) for s in spans] == [(0, 5), (6, 11)]
     assert reader.select(spans[1]) is True
     assert reader.replace(spans[0], "ALPHA") is True
-    assert value.Value == "ALPHA alpha beta"
+    # Plus de SetValue : la plage est sélectionnée puis frappée, le curseur
+    # reste donc après le texte inséré (retour 08/12).
+    assert len(sent) == len("ALPHA") * 2
+    assert value.Value == full

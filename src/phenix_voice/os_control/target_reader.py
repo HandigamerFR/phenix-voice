@@ -15,6 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+from phenix_voice.os_control.injector import _make_unicode_events, _send_inputs
 from phenix_voice.postprocess.homophones import similar_sounding
 from typing import Any, Protocol
 
@@ -341,14 +342,24 @@ class UIAReader:
         return self._bounded(lambda: self._replace_impl(span, new_text), 1.0, False)
 
     def _replace_impl(self, span: Span, new_text: str) -> bool:
-        """Remplace la plage par `new_text` via ValuePattern (prototype : texte brut)."""
-        control = self._control(deep=True)
-        if control is None:
+        """Remplace la plage sélectionnée en tapant le texte, sans reconstruire le document.
+
+        `ValuePattern.SetValue()` réécrivait tout le contrôle et replaçait le
+        curseur au début (retour terrain 08/12). On sélectionne d'abord la plage
+        via TextPattern, puis on envoie les caractères avec SendInput : le
+        curseur reste naturellement après le texte inséré et la mise en forme
+        du document est préservée.
+        """
+        if not self._select_impl(span):
             return False
         try:
-            full = self._full_text(control)
-            updated = full[: span.start] + new_text + full[span.end :]
-            return bool(control.GetValuePattern().SetValue(updated))
+            events: list[Any] = []
+            for character in new_text:
+                raw = character.encode("utf-16-le")
+                for index in range(0, len(raw), 2):
+                    code_unit = int.from_bytes(raw[index : index + 2], byteorder="little")
+                    events.extend(_make_unicode_events(code_unit))
+            return _send_inputs(events) == len(events)
         except Exception:
             return False
 
