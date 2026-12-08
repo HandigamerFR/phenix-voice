@@ -4,6 +4,12 @@
 
 ---
 
+### 57. Vocabulaire Dragon : export global `.Top` examiné, liste personnelle importée (08/12)
+
+- **Demande** : l'utilisateur veut le vocabulaire **global** Dragon pour contraindre Whisper. Fichiers déposés dans Documents : `Général_-_BestMatch_Plus.Top` (42 631 168 octets), `.tog`, `.toi`, `.tot` (en-tête `DFILE v10`) et `.toc` (`dispatch.voc=42635623`). Ce sont des paquets binaires de vocabulaire pour l'outil de distribution Dragon — ni `bonjour`, ni `test` n'y apparaissent en ASCII/UTF-8/UTF-16. Le format est propriétaire/compacté ; on ne le redistribue pas et on ne le désassemble pas. L'aide locale confirme que seul l'export **« liste de mots et expressions personnalisés »** donne du TXT/XML lisible.
+- **Export personnel** : `Documents\expressions personnelles.xml` (XML UTF-16 avec BOM, 53 `<Word name="…">`, aucune propriété Écrit/Oral renseignée). Nouvel outil `tools/import_dragon_vocab.py` : détection BOM UTF-16/UTF-8, extraction des noms, aperçu par défaut, écriture avec `--apply` dans `user_data/dragon_vocab.json` (dossier ignoré par Git). 53 mots importés. `load_personal_vocabulary()` lit ce fichier : ces mots sont désormais protégés de Grammalecte et du filtre dictionnaire, sans forme orale inventée.
+- **Limite** : le vocabulaire global compilé reste indisponible pour Whisper ; on s'appuie sur Lexique383 + MFA pour le français général. 34 tests ciblés verts, ruff vert. **Aucune suite complète lancée**. Aucune issue fermée.
+
 ### 56. Enquête CI et quatre correctifs de vocabulaire/correction (08/12)
 
 - **CI rouge alors que les tests locaux étaient verts** : `gh run view --log-failed` montre deux causes. (1) `test_pluriels_irreguliers` échoue sur « chevaux » car `corpus/french_mfa_ext.dict` est **ignoré par Git** : absent en CI, le croisement Lexique383/MFA ne connaît que les `-s`. (2) Trois tests DirectML lèvent `ONNXRuntimeError` : la variable `PHENIX_SKIP_HARDWARE=1` était positionnée dans le workflow mais **aucun test ne la lisait** (commentaire du workflow erroné).

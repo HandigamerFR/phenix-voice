@@ -62,6 +62,14 @@ def load_personal_vocabulary() -> set[str]:
         words.update(w.casefold() for w in SpokenFormStore().forms.values())
     except (OSError, ValueError, TypeError):
         pass
+    # Vocabulaire importé de Dragon (liste personnelle exportée en XML).
+    dragon = Path("user_data/dragon_vocab.json")
+    try:
+        if dragon.exists():
+            data = json.loads(dragon.read_text(encoding="utf-8"))
+            words.update(str(w).casefold() for w in (data.get("words") or ()) if str(w).strip())
+    except (OSError, ValueError, TypeError):
+        pass
     path = Path("user_data/learned_rules.json")
     try:
         if path.exists():
