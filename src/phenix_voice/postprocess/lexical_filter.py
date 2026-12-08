@@ -34,6 +34,7 @@ _TECHNICAL_WORDS = frozenset(
         "mfa",
         "uia",
         "ui",
+        "whisper",
         "phénix",
         "phenix",
         "ia",

@@ -4,6 +4,14 @@
 
 ---
 
+### 56. Enquête CI et quatre correctifs de vocabulaire/correction (08/12)
+
+- **CI rouge alors que les tests locaux étaient verts** : `gh run view --log-failed` montre deux causes. (1) `test_pluriels_irreguliers` échoue sur « chevaux » car `corpus/french_mfa_ext.dict` est **ignoré par Git** : absent en CI, le croisement Lexique383/MFA ne connaît que les `-s`. (2) Trois tests DirectML lèvent `ONNXRuntimeError` : la variable `PHENIX_SKIP_HARDWARE=1` était positionnée dans le workflow mais **aucun test ne la lisait** (commentaire du workflow erroné).
+- **Correctifs CI** : ressource versionnée `src/phenix_voice/resources/pluriels_irreguliers.txt` (cheval/chevaux, eau/eaux, bijou/bijoux, journal/journaux…) chargée par `_known_plural_forms()` ; `shared_engine` est skippé quand `PHENIX_SKIP_HARDWARE=1`. Vérifié : `PHENIX_SKIP_HARDWARE=1 pytest test_phase1/2` → 10 passed, 3 skipped ; test dédié simulant l'absence du MFA au terrain.
+- **Quatre correctifs demandés** : (1) recherche phonétique **approchée** (`rough_phone_key`, `phonetic_distance`, `similar_sounding`) dans le ShadowBuffer et via `TargetReader.find_phonetic()` dans le document — « vergule » trouve « virgule », « vitement » trouve sa forme réelle ; (2) bouton **Refuser** toujours actif (seul « Appliquer » grammatical est désactivé quand le champ est sale) ; (3) bouton relibellé **« ➕ Ajouter au vocabulaire »** (le handler existant `add_spoken_form_from_correction` est connecté) ; (4) un clic sur une correction grammaticale **propose maintenant dans le champ** (`grammar_proposed`, `_pending_correction_count`) au lieu d'appliquer directement — la validation applique les bons souffles.
+- **Vocabulaire personnel** : `whisper` ajouté aux mots techniques ; `_grammar_fixes()` ignore toute suggestion dont le mot est dans le vocabulaire personnel. L'alignement mot↔morceau de WAV (éditeur de vocabulaire façon Dragon) reste un chantier à part : nécessite un alignement forcé MFA par mot, non implémenté ici.
+- **Validation** : 58 tests ciblés verts (CI simulée incluse), ruff vert. **Aucune suite complète lancée** (consigne utilisateur). Aucune issue fermée.
+
 ### 55. « Nouveau paragraphe » sans envoyer le message dans les chats (06/12 nuit)
 
 - **Demande** : dans le chat OpenCode, `Entrée` valide/envoie le message ; l'utilisateur veut insérer un retour chariot sans l'envoi.

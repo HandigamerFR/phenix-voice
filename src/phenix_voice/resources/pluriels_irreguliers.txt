@@ -1,0 +1,41 @@
+# Pluriels français qui ne se forment pas par simple ajout de -s.
+# Format : singulier<TAB>pluriel. Ressource versionnée : la CI et les nouveaux
+# contributeurs n'ont pas le dictionnaire MFA dérivé (corpus/french_mfa_ext.dict,
+# ignoré par Git). Sources : règles classiques de l'Imprimerie nationale.
+animal	animaux
+aïeul	aïeux
+beau	beaux
+bel	beaux
+bateau	bateaux
+bijou	bijoux
+bœuf	bœufs
+boeuf	boeufs
+cadeau	cadeaux
+château	châteaux
+cheval	chevaux
+ciel	cieux
+clou	clous
+cœur	cœurs
+coude	coudes
+drapeau	drapeaux
+eau	eaux
+œil	yeux
+oeil	yeux
+œuf	œufs
+oeuf	oeufs
+feu	feux
+gâteau	gâteaux
+genou	genoux
+jeu	jeux
+joyau	joyaux
+journal	journaux
+lieu	lieux
+manteau	manteaux
+monsieur	messieurs
+madame	mesdames
+mademoiselle	mesdemoiselles
+navire	navires
+nouveau	nouveaux
+nouvel	nouveaux
+pied	pieds
+tableau	tableaux

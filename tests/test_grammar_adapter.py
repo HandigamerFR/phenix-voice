@@ -173,24 +173,38 @@ def test_application_de_la_correction_grammaticale_est_journalisee(monkeypatch):
     transcript: list[tuple] = []
     monkeypatch.setattr("phenix_voice.services.correction.QTimer.singleShot", lambda _ms, _cb: None)
     ctrl = SimpleNamespace(
-        shadow_buffer=SimpleNamespace(
-            replace_last_n=lambda text, count, discard_audio=False: (
-                [SimpleNamespace()] * count,
-                SimpleNamespace(),
-            )
+        hud=SimpleNamespace(
+            set_transcript=lambda *a: transcript.append(a),
+            set_correction_edit_text=lambda *_a, **_k: None,
+            set_grammar_enabled=lambda *_a: None,
         ),
-        hud=SimpleNamespace(set_transcript=lambda *a: transcript.append(a)),
         injection_logger=SimpleNamespace(log_action=lambda action, **kw: logs.append((action, kw))),
         _pending_correction_text="ancien texte",
+        _remember_correction_target=lambda: None,
         open_correction_for_last=lambda: None,
-        _observe_validated=lambda _t: None,
-        _refresh_correction_after_apply=lambda: None,
     )
     PhenixVoiceController.apply_grammar_replacement(ctrl, "phrase corrigée", 2)
-    assert logs[0][0] == "grammar_replacement_applied"
+    assert logs[0][0] == "grammar_proposed"
     assert logs[0][1]["count"] == 2
-    assert ctrl._pending_correction_text == ""
+    assert ctrl._pending_correction_text == "phrase corrigée"
+    assert ctrl._pending_correction_count == 2
     assert transcript
+
+
+def test_validation_conserved_le_nombre_de_souffles_proposes():
+    """Une suggestion grammaticale sur 3 souffles reste sur 3 après validation."""
+    calls = []
+    ctrl = SimpleNamespace(
+        _learn_on_correction=True,
+        _pending_correction_count=3,
+        _perform_replacement=lambda text, learn, count=1: calls.append((text, learn, count)),
+        _consume_pending_count=lambda: PhenixVoiceController._consume_pending_count(ctrl),
+        _observe_validated=lambda _text: None,
+        _refresh_correction_after_apply=lambda: None,
+    )
+    PhenixVoiceController.apply_manual_correction(ctrl, "  phrase corrigée  ")
+    assert calls == [("phrase corrigée", True, 3)]
+    assert ctrl._pending_correction_count == 1
 
 
 def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
@@ -204,7 +218,7 @@ def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
     ctrl = SimpleNamespace(
         _learn_on_correction=True,
         _pending_correction_text="",
-        _perform_replacement=lambda text, learn: performed.append((text, learn)),
+        _perform_replacement=lambda text, learn, count=1: performed.append((text, learn)),
         open_correction_for_last=lambda: None,
         _observe_validated=lambda _t: None,
         shadow_buffer=SimpleNamespace(current_sentence=lambda: ("texte corrigé", [])),
@@ -217,6 +231,22 @@ def test_manual_correction_est_appliquee_puis_grammaire_recalculee(monkeypatch):
     assert performed == [("correction écrite", True)]
     assert ctrl._pending_correction_text == "correction écrite"
     assert scheduled == []  # aucun correctif grammatical -> pas de réouverture
+
+
+def test_mot_personnel_n_est_pas_corrige_par_la_grammaire():
+    """« Whisper » est dans le vocabulaire technique : Grammalecte doit se taire."""
+    issue = GrammarIssue(start=0, end=7, message="Orthographe", suggestions=("Whis per",))
+    ctrl = SimpleNamespace(
+        shadow_buffer=SimpleNamespace(
+            current_sentence=lambda: (
+                "Whisper est local",
+                [SimpleNamespace(injected_text="Whisper est local")],
+            )
+        ),
+        grammar_checker=SimpleNamespace(check=lambda _text: [issue]),
+        _rejected_grammar=set(),
+    )
+    assert PhenixVoiceController._grammar_fixes(ctrl) == []
 
 
 def test_correctif_grammatical_refuse_n_est_plus_propose():

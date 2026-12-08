@@ -318,7 +318,7 @@ class CorrectionWindow(QWidget):
         self.apply_edit_btn.clicked.connect(self._on_apply_manual_clicked)
         manual_row.addWidget(self.apply_edit_btn)
 
-        self.add_form_btn = QPushButton("🔑 + Forme orale")
+        self.add_form_btn = QPushButton("➕ Ajouter au vocabulaire")
         self.add_form_btn.setObjectName("helpBtn")
         self.add_form_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.add_form_btn.setToolTip(
@@ -351,9 +351,20 @@ class CorrectionWindow(QWidget):
     # --- API appelée par les signaux du HUD (thread GUI uniquement) -----------
 
     def set_grammar_enabled(self, enabled: bool) -> None:
-        """Active/désactive les boutons grammaticaux (saisie manuelle non validée)."""
+        """Désactive seulement « Appliquer » ; « Refuser » reste toujours cliquable.
+
+        Retour 06/12 : Refuser ne marchait pas tant qu'on n'avait pas cliqué sur
+        Appliquer, car les deux boutons étaient grisés ensemble.
+        """
+        for buttons in self.grammar_buttons_by_key.values():
+            if buttons:
+                buttons[0].setEnabled(bool(enabled))
+            for button in buttons[1:]:
+                button.setEnabled(True)
+        # Anciens correctifs sans clé : on garde le comportement historique.
         for button in self.grammar_buttons:
-            button.setEnabled(bool(enabled))
+            if not any(button in group for group in self.grammar_buttons_by_key.values()):
+                button.setEnabled(bool(enabled))
 
     def reject_grammar(self, key: str) -> None:
         """Masque immédiatement les boutons d'une suggestion refusée."""

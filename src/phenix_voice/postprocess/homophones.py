@@ -15,6 +15,7 @@ réseau et sans modèle supplémentaire. Le correctif ne touche jamais le texte
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -109,6 +110,70 @@ def are_homophones(first: str, second: str) -> bool:
         return True
     key_a, key_b = phone_key(a), phone_key(b)
     return bool(key_a and key_a == key_b)
+
+
+def rough_phone_key(word: str) -> str:
+    """Clé phonétique approximative pour un mot ABSENT du dictionnaire MFA.
+
+    Whisper écrit parfois une forme qui n'existe pas (« vergule », « vitement ») :
+    elle n'a donc aucune clé MFA. Cette clé orthographique permet tout de même
+    de la rapprocher de la forme attendue (« virgule ») par distance courte.
+    """
+    text = unicodedata.normalize("NFKD", (word or "").casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    replacements = (
+        ("ph", "f"),
+        ("ch", "sh"),
+        ("th", "t"),
+        ("eau", "o"),
+        ("au", "o"),
+        ("ou", "u"),
+        ("ei", "e"),
+        ("ai", "e"),
+        ("eu", "e"),
+        ("gn", "gn"),
+        ("ss", "s"),
+        ("ll", "l"),
+    )
+    for source, target in replacements:
+        text = text.replace(source, target)
+    # Consonnes finales le plus souvent muettes en français.
+    text = text.rstrip("sxtdp")
+    return text
+
+
+def phonetic_distance(first: str, second: str) -> int:
+    """Distance entre deux mots : MFA si disponible, sinon clé approximative."""
+    a, b = first.casefold(), second.casefold()
+    if not a or not b or a == b:
+        return 0 if a == b else 99
+    key_a, key_b = phone_key(a), phone_key(b)
+    if key_a and key_b:
+        return _tokens_distance(key_a.split(), key_b.split())
+    return _tokens_distance(rough_phone_key(a).split(), rough_phone_key(b).split())
+
+
+def _tokens_distance(a: list[str], b: list[str]) -> int:
+    """Levenshtein sur de courtes suites de phonèmes ou de syllabes."""
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1]
+
+
+def similar_sounding(first: str, second: str, max_distance: int = 1) -> bool:
+    """Vrai si deux graphies distinctes sont proches à l'oreille ou à l'écrit."""
+    a, b = first.casefold(), second.casefold()
+    if not a or not b or a == b:
+        return False
+    if are_homophones(a, b):
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return phonetic_distance(a, b) <= max_distance
 
 
 def _match_case(variant: str, model: str) -> str:

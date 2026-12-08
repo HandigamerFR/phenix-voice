@@ -177,6 +177,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         )
         self._help_visible = False
         self._pending_correction_text = ""
+        self._pending_correction_count = 1  # souffles visés par une proposition grammaticale
         self._uia_correction_span = None  # plage UIA en cours de correction (« Corriger X »)
         self._shadow_correction = None  # repli « Corriger X » sur le texte dicté
         self._seen_alternatives: set[str] = set()  # évite de re-proposer la même hypothèse au redit

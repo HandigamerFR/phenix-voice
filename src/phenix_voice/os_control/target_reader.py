@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
+
+from phenix_voice.postprocess.homophones import similar_sounding
 from typing import Any, Protocol
 
 
@@ -41,6 +44,8 @@ class TargetTextReader(Protocol):
 
     def find(self, text: str) -> list[Span]: ...
 
+    def find_phonetic(self, text: str) -> list[Span]: ...
+
     def select(self, span: Span) -> bool: ...
 
     def selected_text(self) -> str: ...
@@ -60,6 +65,10 @@ class NoOpTargetReader:
 
     def find(self, text: str) -> list[Span]:
         """Aucune occurrence sans UI."""
+        return []
+
+    def find_phonetic(self, text: str) -> list[Span]:
+        """Aucune occurrence approchée sans UI."""
         return []
 
     def select(self, span: Span) -> bool:
@@ -248,6 +257,27 @@ class UIAReader:
     def find(self, text: str) -> list[Span]:
         """Recherche publique d'occurrences, bornée dans le temps (06/12)."""
         return self._bounded(lambda: self._find_impl(text), 1.0, [])
+
+    def find_phonetic(self, text: str) -> list[Span]:
+        """Recherche par sonorité dans le document, quand l'orthographe diffère."""
+        return self._bounded(lambda: self._find_phonetic_impl(text), 1.0, [])
+
+    def _find_phonetic_impl(self, text: str) -> list[Span]:
+        """Occurrences de mots proches à l'oreille (homophones ou distance courte)."""
+        if not text or not text.strip():
+            return []
+        control = self._control(deep=True)
+        if control is None:
+            return []
+        full = self._full_text(control)
+        spans: list[Span] = []
+        for match in re.finditer(r"[^\W_]+(?:['’][^\W_]+)*", full, re.UNICODE):
+            word = match.group(0)
+            if similar_sounding(word, text.strip()):
+                spans.append(Span(match.start(), match.end(), word))
+            if len(spans) >= 20:
+                break
+        return spans
 
     def _find_impl(self, text: str) -> list[Span]:
         """Trouve toutes les occurrences (insensibles à la casse), plafonnées à 50."""

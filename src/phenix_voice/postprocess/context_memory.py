@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
 from phenix_voice.postprocess.coherence import NO_SPACE_BEFORE
@@ -95,6 +96,14 @@ def _known_plural_forms() -> frozenset[str]:
         for form in forms:
             if len(form) >= 4 and form.endswith(("s", "x")) and form not in _NOT_PLURAL:
                 found.add(form)
+    # Ressource versionnée (contrairement au dictionnaire MFA dérivé, ignoré
+    # par Git) : les pluriels irréguliers restent détectables en CI.
+    irregular = Path(__file__).resolve().parent.parent / "resources" / "pluriels_irreguliers.txt"
+    if irregular.exists():
+        for line in irregular.read_text(encoding="utf-8").splitlines():
+            fields = line.split("\t")
+            if len(fields) >= 2 and not line.startswith("#"):
+                found.add(fields[1].strip().casefold())
     return frozenset(found)
 
 

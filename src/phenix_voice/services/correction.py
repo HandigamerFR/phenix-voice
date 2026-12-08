@@ -22,7 +22,8 @@ from PySide6.QtCore import QTimer
 
 from phenix_voice.os_control.win32_api import focus_window, user32
 from phenix_voice.postprocess.coherence import is_textual_only_correction
-from phenix_voice.postprocess.homophones import are_homophones
+from phenix_voice.postprocess.homophones import are_homophones, similar_sounding
+from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
 from phenix_voice.ui.hud import MicState
 
 # Mots d'une phrase (apostrophes incluses), pour la recherche phonétique de repli.
@@ -159,6 +160,10 @@ class CorrectionMixin:
                 continue
             bad = context[issue.start : issue.end]
             good = issue.suggestions[0]
+            # Un mot du vocabulaire personnel (ex. « Whisper ») ne doit pas
+            # être « corrigé » par Grammalecte : l'utilisateur l'a validé.
+            if bad.casefold() in load_personal_vocabulary():
+                continue
             key = _grammar_key(bad, good)
             if key in rejected or key.split("\t")[0] == key.split("\t")[1]:
                 # Déjà refusé, ou simple variation de casse (« Ok » → « OK ») :
@@ -247,31 +252,25 @@ class CorrectionMixin:
         )
 
     def apply_grammar_replacement(self, new_text: str, count: int) -> None:
-        """Applique une suggestion grammaticale : remplace les `count` souffles de la phrase."""
-        # Le bouton est cliqué depuis la fenêtre de correction : sans retour au
-        # document, SendInput écrirait dans le champ du HUD (retour 05/12).
-        restore = getattr(self, "_restore_correction_target_focus", None)
-        if restore is not None:
-            restore()
-        old, seg = self.shadow_buffer.replace_last_n(new_text, count, discard_audio=False)
-        remember = getattr(self, "_remember_context", None)
-        if remember is not None:
-            remember(new_text)
+        """Propose une suggestion grammaticale dans le champ, SANS l'appliquer.
+
+        Retour 06/12 : un clic sur le bouton appliquait directement dans le
+        document. On suit maintenant la règle générale : toute correction passe
+        par le champ et une validation explicite. `count` est mémorisé avec le
+        texte pour que la validation sache combien de souffles remplacer.
+        """
+        self._remember_correction_target()
+        self._correction_open = True
+        self._pending_correction_text = new_text
+        self._pending_correction_count = max(1, int(count or 1))
+        self.hud.set_correction_edit_text(new_text, cursor=len(new_text))
+        self.hud.set_grammar_enabled(False)
         self.injection_logger.log_action(
-            "grammar_replacement_applied",
-            removed=len(old),
-            count=count,
-            text=new_text,
+            "grammar_proposed", count=self._pending_correction_count, text=new_text
         )
         self.hud.set_transcript(
-            new_text, 0.0, f"[Correction grammaticale — {len(old)} souffle(s) remplacé(s)]"
+            new_text, 0.0, "[Correction grammaticale proposée — validez pour appliquer]"
         )
-        self._observe_validated(new_text)
-        if seg is not None:
-            self._pending_correction_text = ""
-        # La phrase a changé : on recalcule les suggestions grammaticales sur
-        # le texte CORRIGÉ (décision utilisateur 02/12 : appliquer puis recalculer).
-        self._refresh_correction_after_apply()
 
     def _refresh_correction_after_apply(self) -> None:
         """Ne réouvre la fenêtre que s'il reste un correctif grammatical à proposer."""
@@ -426,12 +425,20 @@ class CorrectionMixin:
         if model is not None and text.strip():
             model.observe(text)
 
+    def _consume_pending_count(self) -> int:
+        """Récupère le nombre de souffles d'une proposition grammaticale, une fois."""
+        count = int(getattr(self, "_pending_correction_count", 1) or 1)
+        self._pending_correction_count = 1
+        return max(1, count)
+
     def apply_manual_correction(self, new_text: str) -> None:
         """Applique la correction saisie manuellement dans le champ du volet de correction."""
         cleaned = new_text.strip()
         if cleaned:
             self._pending_correction_text = cleaned
-            self._perform_replacement(cleaned, learn=self._learn_on_correction)
+            consume = getattr(self, "_consume_pending_count", None)
+            count = consume() if consume is not None else 1
+            self._perform_replacement(cleaned, learn=self._learn_on_correction, count=count)
             self._observe_validated(cleaned)
             self._refresh_correction_after_apply()
 
@@ -445,7 +452,9 @@ class CorrectionMixin:
             last = self.shadow_buffer.last_segment
             text = last.injected_text.strip() if last else ""
         if text:
-            self._perform_replacement(text, learn=self._learn_on_correction)
+            consume = getattr(self, "_consume_pending_count", None)
+            count = consume() if consume is not None else 1
+            self._perform_replacement(text, learn=self._learn_on_correction, count=count)
             self._observe_validated(text)
             self._refresh_correction_after_apply()
 
@@ -567,6 +576,15 @@ class CorrectionMixin:
             helper()
         self._bind_reader_target()
         spans = self.target_reader.find(target)
+        source = "uia"
+        if not spans:
+            # Le texte tapé est maintenant lisible : on cherche aussi par
+            # sonorité avant de retomber sur le ShadowBuffer.
+            approx = getattr(self.target_reader, "find_phonetic", None)
+            if approx is not None:
+                spans = approx(target)
+                if spans:
+                    source = "uia-phonetic"
         if not spans:
             # Repli terrain 04/12 : la lecture UIA du document est souvent vide ;
             # X désigne alors un texte déjà dicté, présent dans le ShadowBuffer.
@@ -580,16 +598,20 @@ class CorrectionMixin:
             if matches:
                 index = max(0, min(occurrence or 1, len(matches)) - 1)
                 start, end = matches[index].span()
-            matched_word = ""
+            match_kind = ""
             if start < 0 and needle:
-                # Repli phonétique (retour 05/12) : « Corriger son » doit
-                # trouver « sont » dans le texte dicté, même si l'orthographe
-                # diffère. Aucun remplacement silencieux : le mot trouvé est
-                # affiché dans le volet avant validation.
+                # Repli phonétique (05/12) puis approché (06/12) : « Corriger
+                # son » trouve « sont », et « vergule » trouve « virgule »
+                # même si le mot entendu n'existe pas dans le dictionnaire MFA.
+                # Aucun remplacement silencieux : le mot trouvé est affiché.
                 for match in _WORD_RE.finditer(context):
-                    if are_homophones(match.group(0), target.strip()):
+                    word = match.group(0)
+                    if are_homophones(word, target.strip()):
+                        match_kind = "phonetic"
+                    elif similar_sounding(word, target.strip()):
+                        match_kind = "approx"
+                    if match_kind:
                         start, end = match.span()
-                        matched_word = match.group(0)
                         break
             if start >= 0:
                 if end < 0:
@@ -612,13 +634,13 @@ class CorrectionMixin:
                     target=target,
                     found=found_text,
                     count=count,
-                    source="shadow-phonetic" if matched_word else "shadow",
+                    source=f"shadow-{match_kind}" if match_kind else "shadow",
                 )
-                message = (
-                    f"[Recherche phonétique : « {target} » → « {found_text} » — {count} souffle(s)]"
-                    if matched_word
-                    else f"[Trouvé dans le texte dicté — {count} souffle(s)]"
-                )
+                if match_kind:
+                    label = "phonétique" if match_kind == "phonetic" else "approchée"
+                    message = f"[Recherche {label} : « {target} » → « {found_text} » — {count} souffle(s)]"
+                else:
+                    message = f"[Trouvé dans le texte dicté — {count} souffle(s)]"
                 self.hud.set_transcript(message, 0.0)
                 return
             self.hud.set_transcript(f"[Texte « {target} » introuvable]", 0.0)
@@ -632,7 +654,11 @@ class CorrectionMixin:
         self._pending_correction_text = span.text
         self.hud.show_correction_panel(span.text, [], learn_enabled=self._learn_on_correction)
         self.injection_logger.log_action(
-            "correction_target_found", target=target, count=len(spans), selected=index + 1
+            "correction_target_found",
+            target=target,
+            count=len(spans),
+            selected=index + 1,
+            source=source,
         )
         if len(spans) > 1:
             self.hud.set_transcript(
@@ -640,7 +666,7 @@ class CorrectionMixin:
                 0.0,
             )
 
-    def _perform_replacement(self, new_text: str, learn: bool) -> None:
+    def _perform_replacement(self, new_text: str, learn: bool, count: int = 1) -> None:
         """Remplace le dernier souffle dans la fenêtre cible et enregistre l'échantillon si `learn` est actif."""
         # Toutes les branches (ShadowBuffer, UIA, souffle simple) écrivent via
         # SendInput : le focus doit TOUJOURS être rendu au document avant.
@@ -674,7 +700,15 @@ class CorrectionMixin:
             return
         # Le focus a déjà été restauré en entrée de méthode.
         self.hud.hide_symbol_choice()
-        old_seg, _ = self.shadow_buffer.replace_last(new_text, discard_audio=not learn)
+        if count > 1:
+            # Correction grammaticale portant sur plusieurs souffles : on
+            # remplace exactement ce nombre de souffles (retour 06/12).
+            old_segs, _ = self.shadow_buffer.replace_last_n(
+                new_text, count, discard_audio=not learn
+            )
+            old_seg = old_segs[0] if old_segs else None
+        else:
+            old_seg, _ = self.shadow_buffer.replace_last(new_text, discard_audio=not learn)
         self._close_correction_bar()
 
         # Classification de la correction : règle de texte (ponctuation/casse/
@@ -755,6 +789,7 @@ class CorrectionMixin:
         if self._correction_open:
             self._correction_open = False
             self._pending_correction_text = ""
+            self._pending_correction_count = 1
             self._uia_correction_span = None
             self._shadow_correction = None
             # Le HWND lié pour la correction ne doit pas survivre au retour à

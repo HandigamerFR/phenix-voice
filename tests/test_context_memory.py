@@ -45,6 +45,19 @@ def test_pluriels_irreguliers_sont_reconnus():
     assert memory.plural is False
 
 
+def test_pluriels_irreguliers_sans_dictionnaire_mfa(monkeypatch, tmp_path):
+    """CI : le dictionnaire MFA dérivé est ignoré par Git, il ne doit pas manquer."""
+    import phenix_voice.postprocess.context_memory as memory_module
+    import phenix_voice.postprocess.homophones as homophone_module
+
+    monkeypatch.setattr(homophone_module, "_MFA_PATH", tmp_path / "absent.dict")
+    homophone_module.load_homophone_index.cache_clear()
+    memory_module._known_plural_forms.cache_clear()
+    memory = memory_module.ContextMemory()
+    memory.observe("chevaux et eaux")
+    assert memory.plural is True
+
+
 def test_casse_et_contextes_specialux():
     """Majuscule après point, acronyme, adresse, nombre, trait d'union."""
     memory = ContextMemory()
