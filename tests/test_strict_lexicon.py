@@ -17,6 +17,14 @@ def test_mots_inconnus_sont_signales():
     assert strict.missing_words("l'application fonctionne") == []
 
 
+def test_rabattement_general_sur_une_forme_proche():
+    """Aucun cas particulier : la règle générale quite « vergule » en « virgule »."""
+    text, repairs = strict.repair_text("vergule et sangnt")
+    assert text == "virgule et sangnt"
+    assert repairs == [("vergule", "virgule")]
+    assert strict.best_replacement("sangnt") is None  # ambigu : on n'écrit rien
+
+
 def test_ajout_de_mot_rafraichit_le_cache(monkeypatch):
     """Un mot ajouté par épellation devient connu immédiatement."""
     monkeypatch.setattr(strict, "load_personal_vocabulary", lambda: {"nouveaumot"})

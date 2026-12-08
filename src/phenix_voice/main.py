@@ -56,7 +56,7 @@ from phenix_voice.postprocess.suggestion_origins import (
     sort_by_origin,
 )
 from phenix_voice.postprocess.suggestion_metrics import exclude_seen
-from phenix_voice.postprocess.strict_lexicon import missing_words
+from phenix_voice.postprocess.strict_lexicon import missing_words, repair_text
 from phenix_voice.postprocess.suggestion_scorer import (
     choose_best_text,
     load_choice_frequencies,
@@ -605,6 +605,16 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         arbitrated = replace(arbitrated, best_text=chosen)
                 self._stage("reranked")
 
+                # Mode strict : on tente d'abord un rabattement GENERAL sur une
+                # forme connue proche (vergule -> virgule). Aucun cas écrit à la
+                # main : la règle pondère distance, sonorité et origine du mot.
+                strict = bool(getattr(self.arbitrator, "enable_strict_dictionary", False))
+                if strict:
+                    repaired, repairs = repair_text(arbitrated.best_text)
+                    if repairs:
+                        self.injection_logger.log_action("lexicon_repaired", count=len(repairs))
+                        arbitrated = replace(arbitrated, best_text=repaired)
+
                 if not arbitrated.best_text:
                     if not self.is_sleeping and not self.is_muted:
                         self.hud.set_state(MicState.LISTENING)
@@ -622,7 +632,6 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 # Mode strict opt-in (`--strict-dict`) : aucun mot inconnu n'est
                 # écrit. Les commandes restent traitées (elles ont leur propre
                 # vocabulaire) ; seule la dictée est filtrée.
-                strict = bool(getattr(self.arbitrator, "enable_strict_dictionary", False))
                 if strict and processed.intent == VoiceIntentType.DICTATION:
                     rejected = missing_words(arbitrated.best_text)
                     if rejected:
