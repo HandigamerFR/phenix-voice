@@ -4,6 +4,13 @@
 
 ---
 
+### 58. Extraction du vocabulaire global Dragon par capture + OCR local (08/12)
+
+- **Demande** : l'utilisateur insiste pour obtenir le vocabulaire global affiché par l'éditeur Dragon, y compris les formes orales. L'UIA ne expose pas les éléments de la liste (`ListBox` owner-drawn, `LB_GETCOUNT = 0`), mais une capture montre un tableau lisible **Forme écrite / Forme orale**.
+- **Outil** : `tools/capture_dragon_vocab.py` — capture Win32 de la zone de liste, OCR **local** (`rapidocr_onnxruntime`, aucun envoi d'image), appariement des deux colonnes par coordonnée y, défilement par molette uniquement (aucun clic/frappe), sauvegarde tous les 50 pages dans `user_data/dragon_vocab_editor.json` (ignoré par Git), reprise possible après interruption. Première passe perdue faute de checkpoint ; script corrigé puis relancé.
+- **Résultat** : **77 969 paires** en ~4 850 pages (fichier 5,7 Mo), 73 916 formes écrites uniques. Contrôle d'échantillon : l'OCR insère parfois des espaces dans un mot (« pro ce dee » pour « procédé ») ; aucune donnée n'a été branchée dans Phénix. Prochaine étape : normalisation (espaces + accents) puis intégration prudente comme liste de formes connues, pas comme filtre aveugle.
+- **Validation** : outil commité (`7e5fb42`), ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 57. Vocabulaire Dragon : export global `.Top` examiné, liste personnelle importée (08/12)
 
 - **Demande** : l'utilisateur veut le vocabulaire **global** Dragon pour contraindre Whisper. Fichiers déposés dans Documents : `Général_-_BestMatch_Plus.Top` (42 631 168 octets), `.tog`, `.toi`, `.tot` (en-tête `DFILE v10`) et `.toc` (`dispatch.voc=42635623`). Ce sont des paquets binaires de vocabulaire pour l'outil de distribution Dragon — ni `bonjour`, ni `test` n'y apparaissent en ASCII/UTF-8/UTF-16. Le format est propriétaire/compacté ; on ne le redistribue pas et on ne le désassemble pas. L'aide locale confirme que seul l'export **« liste de mots et expressions personnalisés »** donne du TXT/XML lisible.
