@@ -4,6 +4,13 @@
 
 ---
 
+### 59. Mode strict opt-in et issue #36 (08/12)
+
+- **Demande** : quand le vocabulaire sera fiable, Phénix ne doit plus jamais écrire de mot sans queue ni tête : au pire rien n'est écrit, et le mode épellation ajoute le nouveau mot au dictionnaire.
+- **Etat des lieux** : mesure sur 10 539 mots de `session_trace.jsonl` — **5,74 % d'occurrences inconnues** (605), surtout commandes (`effacez`, `corrigez`), erreurs STT (`vergule`, `fassez`) et bruit (`cough`). Le mode strict n'est donc pas active par defaut.
+- **Implementation** : `postprocess/strict_lexicon.py` reunit Dragon nettoye + MFA + Lexique383 + personnel + vocabulaire des commandes. Sous `--strict-dict`, une dictee contenant un mot inconnu n'est pas injectee : log `lexicon_rejected`, message invitant le mode épellation, alternatives inconnues filtrées. Les commandes vitales restent exemptées. `refresh()` recharge les caches après épellation/correction validée.
+- **Issue #36** ouverte pour la specification complete et les criteres de sortie (< 0,5 % d'inconnus, 660 entrees suspectes a verifier, tests terrain). Aucune suite complete lancee. Aucune issue fermee.
+
 ### 58. Extraction du vocabulaire global Dragon par capture + OCR local (08/12)
 
 - **Demande** : l'utilisateur insiste pour obtenir le vocabulaire global affiché par l'éditeur Dragon, y compris les formes orales. L'UIA ne expose pas les éléments de la liste (`ListBox` owner-drawn, `LB_GETCOUNT = 0`), mais une capture montre un tableau lisible **Forme écrite / Forme orale**.

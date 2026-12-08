@@ -24,6 +24,7 @@ from phenix_voice.os_control.win32_api import focus_window, user32
 from phenix_voice.postprocess.coherence import is_textual_only_correction
 from phenix_voice.postprocess.homophones import are_homophones, similar_sounding
 from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
+from phenix_voice.postprocess.strict_lexicon import refresh as refresh_strict_lexicon
 from phenix_voice.ui.hud import MicState
 
 # Mots d'une phrase (apostrophes incluses), pour la recherche phonétique de repli.
@@ -314,6 +315,7 @@ class CorrectionMixin:
             if engine is not None:
                 engine.learn_word_mapping(h, w)
                 self.arbitrator.reload()
+            refresh_strict_lexicon()
             msg = f"[Forme orale ajoutée : « {h} » → « {w} »]"
         else:
             msg = "[Forme orale non ajoutée (texte identique ou trop court)]"
@@ -424,6 +426,9 @@ class CorrectionMixin:
         model = getattr(self, "language_model", None)
         if model is not None and text.strip():
             model.observe(text)
+        # Une correction validée peut introduire un mot : le mode strict doit
+        # le voir immédiatement.
+        refresh_strict_lexicon()
 
     def _consume_pending_count(self) -> int:
         """Récupère le nombre de souffles d'une proposition grammaticale, une fois."""

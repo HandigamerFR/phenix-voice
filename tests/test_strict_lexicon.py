@@ -1,0 +1,24 @@
+# -*- coding: utf-8 -*-
+"""Mode strict opt-in : seules les formes connues peuvent être écrites."""
+
+import phenix_voice.postprocess.strict_lexicon as strict
+
+
+def test_commandes_et_vocabulaire_personnel_sont_autorises():
+    """Les commandes vitales ne doivent jamais être rejetées par le mode strict."""
+    assert strict.missing_words("Effacer ça") == []
+    assert strict.missing_words("Phénix repos") == []
+    assert strict.missing_words("Corrigez le mot Whisper") == []
+    assert strict.is_word_known("whisper") is True
+
+
+def test_mots_inconnus_sont_signales():
+    assert strict.missing_words("vergule et sangnt") == ["vergule", "sangnt"]
+    assert strict.missing_words("l'application fonctionne") == []
+
+
+def test_ajout_de_mot_rafraichit_le_cache(monkeypatch):
+    """Un mot ajouté par épellation devient connu immédiatement."""
+    monkeypatch.setattr(strict, "load_personal_vocabulary", lambda: {"nouveaumot"})
+    strict.refresh()
+    assert strict.is_word_known("nouveaumot") is True

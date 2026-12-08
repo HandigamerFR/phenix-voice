@@ -56,6 +56,7 @@ from phenix_voice.postprocess.suggestion_origins import (
     sort_by_origin,
 )
 from phenix_voice.postprocess.suggestion_metrics import exclude_seen
+from phenix_voice.postprocess.strict_lexicon import missing_words
 from phenix_voice.postprocess.suggestion_scorer import (
     choose_best_text,
     load_choice_frequencies,
@@ -618,6 +619,22 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 )
                 self._stage("processed")
 
+                # Mode strict opt-in (`--strict-dict`) : aucun mot inconnu n'est
+                # écrit. Les commandes restent traitées (elles ont leur propre
+                # vocabulaire) ; seule la dictée est filtrée.
+                strict = bool(getattr(self.arbitrator, "enable_strict_dictionary", False))
+                if strict and processed.intent == VoiceIntentType.DICTATION:
+                    rejected = missing_words(arbitrated.best_text)
+                    if rejected:
+                        self.injection_logger.log_action("lexicon_rejected", count=len(rejected))
+                        self.hud.set_transcript(
+                            "",
+                            0.0,
+                            "[Mot inconnu — rien écrit. Dites « Mode épellation » pour l'ajouter]",
+                        )
+                        self.injection_logger.clear_segment_context()
+                        continue
+
                 # Alternatives de correction nettoyées avec les MÊMES règles que le
                 # texte dicté (ponctuation dictée, symboles, casse/espaces), choix
                 # retenu exclu et dédoublonnage : la fenêtre « Corriger ça » propose
@@ -632,6 +649,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                     # Retour terrain 05/12 : ni hallucination de sous-titrage, ni
                     # « correction » rigoureusement identique au texte dicté.
                     cleaned_alts = filter_hallucinations(cleaned_alts)
+                    if strict:
+                        cleaned_alts = [alt for alt in cleaned_alts if not missing_words(alt)]
                     cleaned_alts = [
                         alt
                         for alt in cleaned_alts
