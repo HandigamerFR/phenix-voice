@@ -72,6 +72,16 @@ def test_frequences_mises_en_cache_mais_rafraichies(tmp_path, monkeypatch):
     assert load_choice_frequencies(log)["dictee"] == 2
 
 
+def test_indice_pluriel_favorise_la_forme_plurielle():
+    """Première tranche #39 : le contexte pèse faiblement sur le classement."""
+    kwargs = dict(base="petit", context="", personal_words=set(), is_valid=lambda _w: True)
+    plural = score_candidate("petits", context_features={"plural": True}, **kwargs)
+    singular = score_candidate("petite", context_features={"plural": True}, **kwargs)
+    assert plural > singular
+    # Sans indice, les deux formes sont équivalentes.
+    assert score_candidate("petits", **kwargs) == score_candidate("petite", **kwargs)
+
+
 def test_frequences_desactivees_par_defaut(tmp_path):
     """Les validations de l'ancien système ne sont plus utilisées aveuglément."""
     log = tmp_path / "trace.jsonl"

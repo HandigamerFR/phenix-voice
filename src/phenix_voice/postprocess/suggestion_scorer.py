@@ -106,6 +106,7 @@ def score_candidate(
     is_valid: Callable[[str], bool],
     frequencies: Counter[str] | None = None,
     language_model: object | None = None,
+    context_features: dict[str, object] | None = None,
 ) -> float:
     """Score dans [0,1] : pertinence d'une suggestion pour le souffle en cours."""
     words = _words(alternative)
@@ -124,7 +125,16 @@ def score_candidate(
     edit = 1.0 - min(1.0, _edit_distance(alternative, base) / longest)
     learned = sum(min(1.0, freq[_key(w)] / 3.0) for w in words) / len(words)
     lm_score = language_model.score(alternative) if language_model is not None else 0.5
-    return 0.25 * valid_ratio + 0.25 * overlap + 0.20 * edit + 0.10 * learned + 0.20 * lm_score
+    score = 0.25 * valid_ratio + 0.25 * overlap + 0.20 * edit + 0.10 * learned + 0.20 * lm_score
+    # Indices de contexte (pluriel/féminin) : bonus faible, jamais décisif.
+    features = context_features or {}
+    if features.get("plural") and words:
+        plural_ratio = sum(1.0 for w in words if w.casefold().endswith(("s", "x"))) / len(words)
+        score += 0.03 * plural_ratio
+    if features.get("feminine") and words:
+        feminine_ratio = sum(1.0 for w in words if w.casefold().endswith("e")) / len(words)
+        score += 0.02 * feminine_ratio
+    return score
 
 
 def _has_protected_change(base: str, candidate: str) -> bool:
@@ -207,6 +217,7 @@ def rank_alternatives(
     frequencies: Counter[str] | None = None,
     origins: list[str] | None = None,
     language_model: object | None = None,
+    context_features: dict[str, object] | None = None,
 ) -> list[str]:
     """Trie les suggestions par score décroissant, combinaisons reléguées en fin."""
     penalty = {"stt-combo": 0.12}
@@ -214,7 +225,14 @@ def rank_alternatives(
     scored = [
         (
             score_candidate(
-                alt, base, context, personal_words, is_valid, frequencies, language_model
+                alt,
+                base,
+                context,
+                personal_words,
+                is_valid,
+                frequencies,
+                language_model,
+                context_features,
             )
             - penalty.get(origin, 0.0),
             index,

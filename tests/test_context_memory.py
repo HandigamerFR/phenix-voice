@@ -45,6 +45,16 @@ def test_pluriels_irreguliers_sont_reconnus():
     assert memory.plural is False
 
 
+def test_indices_structures_pour_le_classement():
+    """Les indices servent aussi au score des hypothèses, pas seulement au prompt."""
+    memory = ContextMemory()
+    memory.observe("les chevaux")
+    features = memory.features()
+    assert features["plural"] is True
+    assert features["last_char"] == "x"
+    assert features["sentence_start"] is False
+
+
 def test_pluriels_irreguliers_sans_dictionnaire_mfa(monkeypatch, tmp_path):
     """CI : le dictionnaire MFA dérivé est ignoré par Git, il ne doit pas manquer."""
     import phenix_voice.postprocess.context_memory as memory_module

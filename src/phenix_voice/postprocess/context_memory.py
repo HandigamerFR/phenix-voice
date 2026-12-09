@@ -205,6 +205,16 @@ class ContextMemory:
         # Le prompt Whisper reste court même si plusieurs règles se cumulent.
         return (" Indice de contexte : " + " ; ".join(hints) + ".")[:220]
 
+    def features(self) -> dict[str, object]:
+        """Indices structurés pour le classement des hypothèses (signal faible)."""
+        return {
+            "plural": self.plural,
+            "feminine": self.feminine,
+            "sentence_start": self.sentence_start,
+            "special": self.special,
+            "last_char": self.last_char,
+        }
+
     def preceding_char(self) -> str:
         """Dernier caractère non blanc à utiliser pour la typographie."""
         return self.last_char

@@ -4,6 +4,12 @@
 
 ---
 
+### 65. Première tranche de #39 : indices de contexte dans le score des hypothèses (09/12)
+
+- Décision de l'utilisateur : attaquer d'abord les **souffles complets** (#39/#40) avant le découpage mot/audio (#42), en préparant dès maintenant des hypothèses à offsets caractère pour ne pas réécrire plus tard.
+- Implémentation : `ContextMemory.features()` expose `plural`, `feminine`, `sentence_start`, `special`, `last_char`. `score_candidate()` et `rank_alternatives()` acceptent `context_features` et appliquent un **bonus faible** (+0,03 pluriel, +0,02 féminin) ; `main.py` transmet les indices. Le texte injecté n'est pas modifié : seul l'ordre des propositions affichées change.
+- 22 tests ciblés verts, ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 64. Sous-tâche #44 — éditeur de vocabulaire local (09/12)
 
 - L'utilisateur signale qu'il ne peut plus attribuer de forme orale : le bouton existe toujours mais a été renommé « ➕ Ajouter au vocabulaire », et son handler lie le dernier segment dicté au champ, sans saisie libre ni segment récent.

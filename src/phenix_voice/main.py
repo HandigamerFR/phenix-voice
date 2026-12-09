@@ -698,6 +698,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         frequencies,
                         classify_alternatives(base_text, cleaned_alts),
                         self.language_model,
+                        self.context_memory.features(),
                     )
                     if retrying:
                         cleaned_alts = exclude_seen(cleaned_alts, self._seen_alternatives)
