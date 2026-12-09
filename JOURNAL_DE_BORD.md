@@ -4,6 +4,12 @@
 
 ---
 
+### 64. Sous-tâche #44 — éditeur de vocabulaire local (09/12)
+
+- L'utilisateur signale qu'il ne peut plus attribuer de forme orale : le bouton existe toujours mais a été renommé « ➕ Ajouter au vocabulaire », et son handler lie le dernier segment dicté au champ, sans saisie libre ni segment récent.
+- Comparaison avec l'éditeur Dragon (tableau Forme écrite / Forme orale) : hypothèse que la prononciation par défaut vient de l'orthographe + première correction, ce qui correspond à notre modèle `spoken_forms.json` + MFA.
+- **Issue #44 créée** sous #38 : éditeur local des paires orale→écrite (sans copier l'interface Dragon), visibilité des formes importées de Dragon et de l'OCR, rafraîchissement immédiat des caches, lien avec l'alignement mot/audio (#42). Aucun code modifié.
+
 ### 63. Issue mère #38 et sous-tâches #39-#43 du chantier cœur (09/12)
 
 - **Demande** : regrouper le gros chantier en une issue avec des sous-tâches : hypothèses en dictée directe, propositions de correction, commandes de navigation/édition (liste non exhaustive), suggestions pour corrections paramétrées, critères de validation.
