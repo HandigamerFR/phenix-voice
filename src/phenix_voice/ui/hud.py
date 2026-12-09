@@ -144,7 +144,7 @@ class CorrectionWindow(QWidget):
         on_toggle_learn_mode: Callable[[], None],
         on_apply_manual_correction: Callable[[str], None],
         on_correction_text_changed: Callable[[str], None] | None,
-        on_add_spoken_form: Callable[[str], None] | None,
+        on_add_spoken_form: Callable[[str, str], None] | None,
         on_close: Callable[[], None] | None,
         on_enter_spelling: Callable[[], None] | None = None,
         on_replay_segment: Callable[[], None] | None = None,
@@ -329,6 +329,22 @@ class CorrectionWindow(QWidget):
         manual_row.addWidget(self.add_form_btn)
         outer.addLayout(manual_row)
 
+        # Ligne 3bis : forme ORALE saisissable librement (issue #44). Vide =
+        # dernier souffle dicté ; le texte saisi ici prime et permet d'enseigner
+        # une prononciation différente sans dépendre d'un segment récent.
+        spoken_row = QHBoxLayout()
+        spoken_row.setSpacing(8)
+        spoken_label = QLabel("Forme orale (entendu) :")
+        spoken_label.setFont(QFont("Segoe UI", 8))
+        spoken_row.addWidget(spoken_label)
+        self.spoken_form_edit = QLineEdit()
+        self.spoken_form_edit.setObjectName("corrEdit")
+        self.spoken_form_edit.setPlaceholderText(
+            "Laissez vide pour utiliser le dernier souffle dicté…"
+        )
+        spoken_row.addWidget(self.spoken_form_edit, stretch=1)
+        outer.addLayout(spoken_row)
+
         # Ligne 4 : rappel de la règle « rien sans validation »
         self._base_hint = (
             "💡 Rien n'est inséré avant validation : un choix (voix « Choisir un…neuf » ou clic) "
@@ -382,6 +398,11 @@ class CorrectionWindow(QWidget):
     ) -> None:
         """Remplit la grille d'alternatives (jusqu'à 9), l'indicateur X/9 et affiche la fenêtre sans voler le focus."""
         clean_target = target_text.strip()
+        # Issue #44 : le champ oral n'est vidé qu'à la PREMIÈRE ouverture ; il
+        # survit aux réouvertures (choix d'une alternative) pour ne pas perdre
+        # une forme saisie à la main.
+        if not self.isVisible():
+            self.spoken_form_edit.clear()
         origins = list(origins or [])
         count = sum(1 for a in alternatives if a and a.strip())
         self.title_label.setText(
@@ -508,6 +529,7 @@ class CorrectionWindow(QWidget):
     def close_panel(self) -> None:
         """Masque la fenêtre de correction et vide le champ sans déclencher `on_correction_text_changed`."""
         self.hide()
+        self.spoken_form_edit.clear()
         self._programmatic_edit = True
         try:
             self.correction_edit.clear()
@@ -556,9 +578,9 @@ class CorrectionWindow(QWidget):
             self.on_apply_manual_correction(text)
 
     def _on_add_spoken_form_clicked(self) -> None:
-        """Déclenche l'enregistrement d'une forme orale personnelle à partir du texte du champ."""
+        """Enregistre la forme orale personnelle : champ écrit + champ oral libre."""
         if self.on_add_spoken_form:
-            self.on_add_spoken_form(self.correction_edit.text())
+            self.on_add_spoken_form(self.correction_edit.text(), self.spoken_form_edit.text())
 
 
 class SpellingWindow(QWidget):
@@ -848,7 +870,7 @@ class PhenixHUD(QWidget):
         on_toggle_help: Callable[[], None],
         on_quit: Callable[[], None],
         on_correction_text_changed: Callable[[str], None] | None = None,
-        on_add_spoken_form: Callable[[str], None] | None = None,
+        on_add_spoken_form: Callable[[str, str], None] | None = None,
         on_close_correction: Callable[[], None] | None = None,
         on_enter_spelling: Callable[[], None] | None = None,
         on_spelling_text_changed: Callable[[str], None] | None = None,
@@ -858,6 +880,7 @@ class PhenixHUD(QWidget):
         on_replay_segment: Callable[[], None] | None = None,
         on_apply_grammar: Callable[[str, int], None] | None = None,
         on_reject_grammar: Callable[[str], None] | None = None,
+        on_open_vocabulary: Callable[[], None] | None = None,
     ) -> None:
         """Initialise la barre HUD sans focus, connecte les signaux inter-threads et crée les fenêtres filles."""
         super().__init__(None)
@@ -873,6 +896,7 @@ class PhenixHUD(QWidget):
         self.on_correction_text_changed = on_correction_text_changed
         self.on_add_spoken_form = on_add_spoken_form
         self.on_open_studio = on_open_studio
+        self.on_open_vocabulary = on_open_vocabulary
         self._drag_offset: QPoint | None = None
         self._is_noactivate = True
 
@@ -1137,6 +1161,20 @@ class PhenixHUD(QWidget):
         if self.on_open_studio is not None:
             self.studio_btn.clicked.connect(self.on_open_studio)
         top_row.addWidget(self.studio_btn)
+
+        # Éditeur de vocabulaire local (issue #44) : ouvrable sans souffle récent.
+        self.vocab_btn = QPushButton("📖 Vocabulaire")
+        self.vocab_btn.setObjectName("helpBtn")
+        self.vocab_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.vocab_btn.setToolTip(
+            "Créer/modifier/supprimer les paires forme orale → forme écrite, "
+            "voir le vocabulaire Dragon importé et importer un export XML."
+        )
+        if self.on_open_vocabulary is not None:
+            # lambda : le signal clicked(bool) ne doit pas arriver dans les
+            # paramètres optionnels (written, spoken) de l'ouverture.
+            self.vocab_btn.clicked.connect(lambda _checked=False: self.on_open_vocabulary())
+        top_row.addWidget(self.vocab_btn)
 
         self.scratch_btn = QPushButton("🛡️ Sans apprendre / Effacer")
         self.scratch_btn.setObjectName("scratchBtn")
