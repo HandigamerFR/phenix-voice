@@ -4,6 +4,12 @@
 
 ---
 
+### 63. Issue mère #38 et sous-tâches #39-#43 du chantier cœur (09/12)
+
+- **Demande** : regrouper le gros chantier en une issue avec des sous-tâches : hypothèses en dictée directe, propositions de correction, commandes de navigation/édition (liste non exhaustive), suggestions pour corrections paramétrées, critères de validation.
+- **Recherche** : aide Dragon locale consultée (`Content\\Correction`, `Content\\WorkingWithText`) — menu numéroté avec « Choisir N », « Épeler ça », « Rejouer ça », « Tout en maj », « Ajouter ça au vocabulaire », « Désélectionner ça », « Faire de ça une commande », limite 70 caractères ; commandes « Insérer avant/après », « Reprendre à », « Retour arrière <2-20> », « Effacer les <2-20> caractères/mots/lignes/paragraphes suivants/précédents/derniers », occurrences numérotées.
+- **Issues créées** : #38 (mère), #39 (hypothèses contextuelles), #40 (propositions de correction), #41 (navigation/édition), #42 (suggestions par mot via alignement MFA), #43 (banc et critères). Règle rappelée : aucune donnée validée avec l'ancien système pour l'apprentissage ; ne pas fermer avant test terrain. Aucun code modifié.
+
 ### 62. Issue #37 — micro fine-tuning incrémental (09/12)
 
 - L'utilisateur confirme que l'enregistrement des corrections ne suffit pas : il faut lancer le tuning séparément, et il veut pouvoir faire un **micro-tuning** optionnel plutôt qu'un gros d'un coup, tout en gardant le gros possible.
