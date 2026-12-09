@@ -4,6 +4,12 @@
 
 ---
 
+### 62. Issue #37 — micro fine-tuning incrémental (09/12)
+
+- L'utilisateur confirme que l'enregistrement des corrections ne suffit pas : il faut lancer le tuning séparément, et il veut pouvoir faire un **micro-tuning** optionnel plutôt qu'un gros d'un coup, tout en gardant le gros possible.
+- Constat : `tools/lora_train.py` sait limiter (`--steps`, `--limit`, `--lr`) mais repart toujours du modèle de base ; aucun `--init-adapter`, et `stt/engine.py` ne charge pas d'adaptateur LoRA.
+- **Issue #37 ouverte** : manifeste propre fait uniquement des nouvelles corrections fiables, `--init-adapter`, dossiers versionnés, banc de comparaison avant activation, retour arrière, chargement derrière option CLI, aucun tuning automatique. Aucun code modifié sur ce point.
+
 ### 61. Quarantaine des corrections validées avec l'ancien système (08/12 soir)
 
 - **Demande** : l'utilisateur a dû valider une correction fausse pour avancer ; les corrections acceptées jusqu'ici ne reflètent donc pas forcément son intention. Il ne veut pas qu'elles alimentent un futur fine-tuning, et veut repartir de zéro après amélioration du système de correction. Un premier fine-tuning manuel avait pourtant rendu la reconnaissance acceptable, mais il ne peut plus corriger chaque erreur à la main.
