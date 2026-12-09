@@ -19,6 +19,9 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+from phenix_voice.postprocess.agreement import load_agreement_lexicon
+from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
+
 _CORPUS_DIR = Path(__file__).resolve().parents[3] / "corpus"
 _MFA_PATH = _CORPUS_DIR / "french_mfa_ext.dict"
 _OOV_PATH = _CORPUS_DIR / "oov_extra.dict"
@@ -176,6 +179,61 @@ def similar_sounding(first: str, second: str, max_distance: int = 1) -> bool:
     return phonetic_distance(a, b) <= max_distance
 
 
+def _form_key(word: str) -> str:
+    """Clé de forme : minuscules, sans accents ni espaces."""
+    decomposed = unicodedata.normalize("NFKD", (word or "").casefold())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch) and not ch.isspace())
+
+
+@lru_cache(maxsize=1)
+def _known_forms_index() -> dict[str, tuple[str, ...]]:
+    """Formes écrites réelles (MFA + Lexique383 + personnel), indexées par clé."""
+    words: set[str] = set(load_homophone_index()[0])
+    for family in load_agreement_lexicon().values():
+        words.update(family)
+    index: dict[str, set[str]] = {}
+    for word in words:
+        key = _form_key(word)
+        if len(key) >= 4:
+            index.setdefault(key, set()).add(word)
+    return {
+        key: tuple(sorted(forms, key=lambda form: (len(form), form)))
+        for key, forms in index.items()
+    }
+
+
+def closest_known_form(word: str) -> str | None:
+    """Forme réelle la plus proche d'un mot inconnu, ou `None` si ambigu.
+
+    Règle générale (aucun cas particulier) : même initiale, longueur ±1,
+    distance d'édition ≤ 1, pondérée par la sonorité et l'origine du mot. Une
+    marge nette sur le deuxième candidat est exigée.
+    """
+    key = _form_key(word)
+    if len(key) < 4:
+        return None
+    index = _known_forms_index()
+    personal = {word.casefold() for word in load_personal_vocabulary()}
+    scored: list[tuple[int, str]] = []
+    for other_key, forms in index.items():
+        if abs(len(other_key) - len(key)) > 1 or other_key[:1] != key[:1]:
+            continue
+        distance = _tokens_distance(list(key), list(other_key))
+        if distance > 1:
+            continue
+        for form in forms:
+            score = -4 * distance - 2 * phonetic_distance(word, form)
+            if form.casefold() in personal:
+                score += 2
+            scored.append((score, form))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    if len(scored) > 1 and scored[0][0] - scored[1][0] < 2:
+        return None
+    return scored[0][1]
+
+
 def _match_case(variant: str, model: str) -> str:
     """Repose la casse du modèle sur la variante (« À » reste majuscule)."""
     if model.isupper():
@@ -226,6 +284,15 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
     # (qui a des variantes d'accord) épuiserait le quota avant « son ».
     for match in matches:
         if emit(match, list(_MINIMAL_PAIRS.get(match.group(0).casefold(), ()))):
+            return out
+    # Passe 2 : mots inconnus du MFA (« vergule ») — prioritaire sur les
+    # familles génériques, sinon un mot comme « moi » épuise le quota.
+    for match in matches:
+        token = match.group(0)
+        if len(token) < 4 or phone_key(token):
+            continue
+        replacement = closest_known_form(token)
+        if replacement is not None and emit(match, [replacement]):
             return out
     for match in matches:
         token = match.group(0)

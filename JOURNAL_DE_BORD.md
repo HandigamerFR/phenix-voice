@@ -4,6 +4,14 @@
 
 ---
 
+### 66. Retour de test 09/12 : « vergule » sans hypothèse, faux positif « Effacer ça » (09/12 soir)
+
+- **Fichier** : `Dicté de test.txt` relu (procédure d'enregistrements réguliers pour pouvoir revenir en arrière). Journaux : à 17:46:53 « Éffasez ça ! » a déclenché `scratch_last` (faux positif connu #28) ; à 17:47:22 « Vergule demande-moi » a été injecté avec **`alternatives: []`**.
+- **Cause** : le générateur d'hypothèses ne savait traiter que les mots présents dans le dictionnaire MFA ; un mot inexistant n'a donc aucune clé phonémique et aucune variante.
+- **Correctif (#39)** : `homophones.closest_known_form()` applique le rabattement général déjà utilisé en mode strict (même initiale, longueur ±1, distance ≤1, sonorité, marge) ; une passe dédiée aux mots inconnus précède les familles génériques dans `homophone_variants()`. « Vergule demande-moi » propose maintenant « Virgule demande-moi » en premier.
+- Autres points notés : suggestion d'infinitif manquante pour « corriger » (Lemme Lexique383), suggestions Grammalecte à côté (« retourmais → retournais », « Brefce → Brefs »), bouton forme orale renommé (#44), qualité des hypothèses « peut-être légèrement améliorée », test arrêté là.
+- 28 tests ciblés verts, ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 65. Première tranche de #39 : indices de contexte dans le score des hypothèses (09/12)
 
 - Décision de l'utilisateur : attaquer d'abord les **souffles complets** (#39/#40) avant le découpage mot/audio (#42), en préparant dès maintenant des hypothèses à offsets caractère pour ne pas réécrire plus tard.

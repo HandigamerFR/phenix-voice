@@ -3,6 +3,7 @@
 
 from phenix_voice.postprocess.homophones import (
     are_homophones,
+    closest_known_form,
     homophone_variants,
     merge_homophone_alternatives,
     phone_key,
@@ -30,6 +31,14 @@ def test_variantes_remplacent_un_seul_mot_sans_changer_le_texte_source():
     assert text not in variants
     assert "je suis sont ami" in variants
     assert all(variant != text for variant in variants)
+
+
+def test_mot_inexistant_propose_une_forme_reelle_proche():
+    """Retour 09/12 : « vergule » doit proposer « virgule » même hors MFA."""
+    assert closest_known_form("Vergule") == "virgule"
+    variants = homophone_variants("Vergule demande-moi", max_variants=5, max_per_word=2)
+    assert "Virgule demande-moi" in variants
+    assert variants[0] == "Virgule demande-moi"
 
 
 def test_fusion_garde_les_hypotheses_stt_en_tete():
