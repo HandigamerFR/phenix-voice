@@ -12,7 +12,8 @@
 ### 68. Merge de la PR #45 — éditeur de vocabulaire local (10/12)
 
 - La PR #45 de TheNinoDev (issue #44) a été mergée dans `main` : `c9ceb57`. Elle apporte l'éditeur local des formes orales/écrites, le bouton HUD « 📖 Vocabulaire », le champ forme orale libre dans la fenêtre de correction, l'import XML Dragon défensif et l'invalidation immédiate des caches.
-- Suite à un échange croisé, le commentaire redondant laissé sur la PR a été supprimé et remplacé par un court mot d'excuse ; Mathieu avait déjà fusionné `main` dans sa branche. Nouvelle CI verte sur Python 3.11 et 3.12 avant merge.
+- Suite à un échange croisé, le commentaire redondant laissé sur la PR a été supprimé et remplacé par un court mot d'excuse ; l'auteur de la PR avait déjà fusionné `main` dans sa branche. Nouvelle CI verte sur Python 3.11 et 3.12 avant merge.
+- **Précision 10/12** : l'auteur de la PR est `TheNinoDev` (fork `TheNinoDev/phenix-voice`), pas Mathieu du forum (fork `ilti4242/phenix-voice`). La confusion a été corrigée publiquement sur la PR et dans la discussion #47.
 - Vérification locale après merge : 13/13 tests de l'éditeur verts. Aucune donnée personnelle publiée : les listes réelles restent dans `user_data/` (ignoré), la base commune est versionnée dans `resources/`.
 
 ### 67. Enquête Quality Gate rouge et correction des tests flaky (10/12)
