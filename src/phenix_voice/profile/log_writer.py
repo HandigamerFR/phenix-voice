@@ -20,6 +20,10 @@ class AsyncWriter:
     def __init__(self) -> None:
         self._queue: queue.Queue[Callable[[], None] | None] = queue.Queue()
         self._handles: dict[Path, object] = {}
+        # `write_jsonl_now()` peut être appelé par le thread GUI/STT alors que
+        # le writer asynchrone écrit dans le même fichier : sans verrou, l'ordre
+        # des lignes est non déterministe (test flaky 08/12).
+        self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, name="PhenixLogWriter", daemon=True)
         self._thread.start()
 
@@ -44,21 +48,23 @@ class AsyncWriter:
 
     def write_jsonl_now(self, path: Path, record: dict) -> None:
         """Écriture synchrone, réservée aux tâches déjà exécutées dans le writer."""
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handle = self._handles.get(path)
-        if handle is None:
-            handle = path.open("a", encoding="utf-8")
-            self._handles[path] = handle
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")  # type: ignore[attr-defined]
-        handle.flush()  # type: ignore[attr-defined]
+        with self._lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handle = self._handles.get(path)
+            if handle is None:
+                handle = path.open("a", encoding="utf-8")
+                self._handles[path] = handle
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")  # type: ignore[attr-defined]
+            handle.flush()  # type: ignore[attr-defined]
 
     def close(self) -> None:
         """Vide la file, ferme les handles et rejoint le thread."""
         self._queue.put(None)
         self._thread.join(timeout=2)
-        for handle in self._handles.values():
-            try:
-                handle.close()  # type: ignore[attr-defined]
-            except Exception:
-                continue
-        self._handles.clear()
+        with self._lock:
+            for handle in self._handles.values():
+                try:
+                    handle.close()  # type: ignore[attr-defined]
+                except Exception:
+                    continue
+            self._handles.clear()

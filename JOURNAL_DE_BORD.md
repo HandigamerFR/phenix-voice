@@ -4,6 +4,23 @@
 
 ---
 
+### 67. Enquête Quality Gate rouge et correction des tests flaky (10/12)
+
+- Constat : la CI est rouge sur la plupart de nos pushes depuis le 08/12, alors que ruff passe systématiquement. Les logs `gh run view --log-failed` montrent deux échecs **non déterministes**, qui passent isolément : `test_strict_lexicon::test_mots_inconnus_sont_signales` (`et` inconnu) et `test_async_logging::test_fenetre_avant_mise_en_cache_et_etape_synchrone` (`dispatch` absent 3 fois sur 5).
+- Causes : (1) un test simulant l'absence du dictionnaire MFA vide le cache partagé, et le lexique strict reconstruit ensuite sans MFA — `refresh()` vide maintenant aussi les caches MFA/Dragon, et le test force un refresh ; (2) `AsyncWriter.write_jsonl_now()` (thread GUI/STT) et le writer asynchrone écrivaient le même fichier sans verrou — ajout d'un `threading.Lock` dans `AsyncWriter`, y compris à la fermeture.
+- La PR #45 de TheNinoDev (issue #44) n'a aucun check CI car elle vient d'un fork : approbation des workflows requise. Son code est propre (ruff, 13 tests) et fusionne sans conflit avec `main`.
+- Règle rappelée par l'utilisateur : on ne peut pas exiger des contributeurs des tests que nos propres pushes ne passent pas. Correction committée ici pour rétablir la Quality Gate.
+
+### 66. Retour de test 09/12 : « vergule » sans hypothèse, faux positif « Effacer ça » (09/12 soir)
+
+- **Fichier** : `Dicté de test.txt` relu (procédure d'enregistrements réguliers pour pouvoir revenir en arrière). Journaux : à 17:46:53 « Éffasez ça ! » a déclenché `scratch_last` (faux positif connu #28) ; à 17:47:22 « Vergule demande-moi » a été injecté avec **`alternatives: []`**.
+- **Cause** : le générateur d'hypothèses ne savait traiter que les mots présents dans le dictionnaire MFA ; un mot inexistant n'a donc aucune clé phonémique et aucune variante.
+- **Correctif (#39)** : `homophones.closest_known_form()` applique le rabattement général déjà utilisé en mode strict (même initiale, longueur ±1, distance ≤1, sonorité, marge) ; une passe dédiée aux mots inconnus précède les familles génériques dans `homophone_variants()`. « Vergule demande-moi » propose maintenant « Virgule demande-moi » en premier.
+- Autres points notés : suggestion d'infinitif manquante pour « corriger » (Lemme Lexique383), suggestions Grammalecte à côté (« retourmais → retournais », « Brefce → Brefs »), bouton forme orale renommé (#44), qualité des hypothèses « peut-être légèrement améliorée », test arrêté là.
+- **Précision utilisateur** : « s'est point » devait donner « c'est. » — le mot dicté « point » est la ponctuation, pas le mot écrit. Deux défauts trouvés : (1) les formes apostrophiées étaient découpées en « s' » + « est », donc « c'est » ne pouvait pas être proposé ; (2) le MFA contient des déchets comme « soest », proposés comme hypothèses. Correctifs généraux : passe dédiée aux mots entiers apostrophiés, `is_real_word()` qui filtre par vocabulaire personnel/Dragon/Lexique383/Grammalecte (en coupant « c'est » en « c » + « est »), et bonus pour les mots de ponctuation dictée. « s'est point » propose maintenant « c'est point » en premier, sans « soest ».
+- **Cache** : `strict_lexicon.refresh()` vide aussi les caches MFA/Dragon (un test simulant l'absence du MFA pouvait sinon empoisonner le lexique strict).
+- 43 tests ciblés verts, ruff vert. Aucune suite complète lancée. Aucune issue fermée.
+
 ### 65. Première tranche de #39 : indices de contexte dans le score des hypothèses (09/12)
 
 - Décision de l'utilisateur : attaquer d'abord les **souffles complets** (#39/#40) avant le découpage mot/audio (#42), en préparant dès maintenant des hypothèses à offsets caractère pour ne pas réécrire plus tard.

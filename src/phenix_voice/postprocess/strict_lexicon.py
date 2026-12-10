@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from pathlib import Path
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
-from phenix_voice.postprocess.dragon_vocab import is_known_word, normalize
+from phenix_voice.postprocess.dragon_vocab import is_known_word, load_known_forms, normalize
 from phenix_voice.postprocess.homophones import load_homophone_index, phonetic_distance
 from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
 
@@ -38,6 +39,20 @@ _COMMAND_WORDS = frozenset(
 )
 
 
+@lru_cache(maxsize=1)
+def _common_words() -> frozenset[str]:
+    """Mots courants versionnés, disponibles même sans MFA dérivé (CI)."""
+    path = Path(__file__).resolve().parent.parent / "resources" / "french_common_words.txt"
+    if not path.exists():
+        return frozenset()
+    return frozenset(
+        word.casefold()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+        for word in line.split()
+    )
+
+
 def _source_words() -> set[str]:
     """Formes canoniques de toutes les ressources locales (accents conservés)."""
     words: set[str] = set(load_homophone_index()[0])
@@ -45,6 +60,7 @@ def _source_words() -> set[str]:
         words.update(forms)
     words.update(load_personal_vocabulary())
     words.update(_COMMAND_WORDS)
+    words.update(_common_words())
     return words
 
 
@@ -176,3 +192,8 @@ def refresh() -> None:
     _allowed_words.cache_clear()
     _canonical_index.cache_clear()
     _priority_forms.cache_clear()
+    _common_words.cache_clear()
+    # Les sources peuvent avoir été reconstruites avec un chemin temporaire
+    # (tests) ou modifiées par une épellation : on repart des fichiers réels.
+    load_homophone_index.cache_clear()
+    load_known_forms.cache_clear()
