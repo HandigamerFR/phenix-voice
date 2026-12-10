@@ -59,10 +59,13 @@ def test_validite_sans_mfa_ni_grammalecte(monkeypatch, tmp_path):
     monkeypatch.setattr(homophone_module, "_MFA_PATH", tmp_path / "absent.dict")
     monkeypatch.setattr(homophone_module, "_grammar_checker", lambda: NoOpGrammarChecker())
     homophone_module.load_homophone_index.cache_clear()
+    homophone_module._known_forms_index.cache_clear()
     homophone_module.is_real_word.cache_clear()
     assert is_real_word("soest") is False
     assert is_real_word("virgule") is True
     assert is_real_word("c'est") is True
+    assert closest_known_form("s'est") == "c'est"
+    assert homophone_variants("s'est point", max_variants=5, max_per_word=2)[0] == "c'est point"
 
 
 def test_fusion_garde_les_hypotheses_stt_en_tete():

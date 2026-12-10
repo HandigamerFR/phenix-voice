@@ -263,6 +263,10 @@ def _known_forms_index() -> dict[str, tuple[str, ...]]:
     words: set[str] = set(load_homophone_index()[0])
     for family in load_agreement_lexicon().values():
         words.update(family)
+    # En CI le MFA dérivé est absent : le vocabulaire courant versionné garde
+    # les formes contractées (« c'est ») et les mots de ponctuation dictée.
+    words.update(_common_forms())
+    words.update(EXPLICIT_SPOKEN_PUNCT_ENDINGS)
     index: dict[str, set[str]] = {}
     for word in words:
         key = _form_key(word)
@@ -299,9 +303,9 @@ def closest_known_form(word: str) -> str | None:
             if not is_real_word(form):
                 continue
             sound = phonetic_distance(word, form)
-            # Une initiale différente est acceptée quand la sonorité est
-            # identique : « s'est » et « c'est » se prononcent pareil.
-            if other_key[:1] != key[:1] and sound > 0:
+            # Une initiale différente est acceptée quand la sonorité reste
+            # très proche : « s'est » et « c'est » se prononcent pareil.
+            if other_key[:1] != key[:1] and sound > 1:
                 continue
             score = -4 * distance - 2 * sound
             if form.casefold() in personal or dragon_known(form):
@@ -394,15 +398,6 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
     for match in matches:
         if emit(match, list(_MINIMAL_PAIRS.get(match.group(0).casefold(), ()))):
             return out
-    # Passe 2 : mots inconnus du MFA (« vergule ») — prioritaire sur les
-    # familles génériques, sinon un mot comme « moi » épuise le quota.
-    for match in matches:
-        token = match.group(0)
-        if len(token) < 4 or phone_key(token):
-            continue
-        replacement = closest_known_form(token)
-        if replacement is not None and emit(match, [replacement]):
-            return out
     # Passe prioritaire : formes apostrophiées entières (« s'est » → « c'est »).
     # Sans elle, un mot comme « point » épuiserait le quota avant elles.
     for match in matches:
@@ -418,6 +413,15 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
         if near is not None and near not in whole:
             whole.append(near)
         if emit_whole(match, whole):
+            return out
+    # Passe suivante : mots inconnus du MFA (« vergule ») — avant les familles
+    # génériques, sinon un mot comme « moi » épuise le quota.
+    for match in matches:
+        token = match.group(0)
+        if "'" in token or "’" in token or len(token) < 4 or phone_key(token):
+            continue
+        replacement = closest_known_form(token)
+        if replacement is not None and emit(match, [replacement]):
             return out
     for match in matches:
         token = match.group(0)
