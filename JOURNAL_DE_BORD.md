@@ -4,6 +4,12 @@
 
 ---
 
+### 68. Merge de la PR #45 — éditeur de vocabulaire local (10/12)
+
+- La PR #45 de TheNinoDev (issue #44) a été mergée dans `main` : `c9ceb57`. Elle apporte l'éditeur local des formes orales/écrites, le bouton HUD « 📖 Vocabulaire », le champ forme orale libre dans la fenêtre de correction, l'import XML Dragon défensif et l'invalidation immédiate des caches.
+- Suite à un échange croisé, le commentaire redondant laissé sur la PR a été supprimé et remplacé par un court mot d'excuse ; Mathieu avait déjà fusionné `main` dans sa branche. Nouvelle CI verte sur Python 3.11 et 3.12 avant merge.
+- Vérification locale après merge : 13/13 tests de l'éditeur verts. Aucune donnée personnelle publiée : les listes réelles restent dans `user_data/` (ignoré), la base commune est versionnée dans `resources/`.
+
 ### 67. Enquête Quality Gate rouge et correction des tests flaky (10/12)
 
 - Constat : la CI est rouge sur la plupart de nos pushes depuis le 08/12, alors que ruff passe systématiquement. Les logs `gh run view --log-failed` montrent deux échecs **non déterministes**, qui passent isolément : `test_strict_lexicon::test_mots_inconnus_sont_signales` (`et` inconnu) et `test_async_logging::test_fenetre_avant_mise_en_cache_et_etape_synchrone` (`dispatch` absent 3 fois sur 5).
