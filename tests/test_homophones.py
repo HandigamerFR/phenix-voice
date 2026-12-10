@@ -5,6 +5,7 @@ from phenix_voice.postprocess.homophones import (
     are_homophones,
     closest_known_form,
     homophone_variants,
+    is_real_word,
     merge_homophone_alternatives,
     phone_key,
 )
@@ -39,6 +40,16 @@ def test_mot_inexistant_propose_une_forme_reelle_proche():
     variants = homophone_variants("Vergule demande-moi", max_variants=5, max_per_word=2)
     assert "Virgule demande-moi" in variants
     assert variants[0] == "Virgule demande-moi"
+
+
+def test_hypotheses_sans_mot_inexistant():
+    """09/12 : le MFA contient « soest », ce n'est pas un mot français."""
+    assert is_real_word("soest") is False
+    assert is_real_word("c'est") is True
+    variants = homophone_variants("s'est point", max_variants=5, max_per_word=2)
+    assert variants[0] == "c'est point"
+    assert all(is_real_word(w) for v in variants for w in v.split())
+    assert "soest" not in " ".join(variants)
 
 
 def test_fusion_garde_les_hypotheses_stt_en_tete():

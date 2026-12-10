@@ -18,9 +18,12 @@ import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
+from phenix_voice.postprocess.dragon_vocab import is_known_word as dragon_known
 from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
+from phenix_voice.postprocess.punctuation import EXPLICIT_SPOKEN_PUNCT_ENDINGS
 
 _CORPUS_DIR = Path(__file__).resolve().parents[3] / "corpus"
 _MFA_PATH = _CORPUS_DIR / "french_mfa_ext.dict"
@@ -46,6 +49,55 @@ _MINIMAL_PAIRS: dict[str, tuple[str, ...]] = {
 }
 
 _MAX_FAMILY = 8  # au-delà, une même prononciation (/a/) noierait la liste
+
+
+@lru_cache(maxsize=1)
+def _grammar_checker() -> Any:
+    """Vérificateur grammatical local, chargé paresseusement."""
+    from phenix_voice.postprocess.grammar import GrammalecteChecker
+
+    return GrammalecteChecker()
+
+
+@lru_cache(maxsize=4096)
+def is_real_word(word: str) -> bool:
+    """Vrai si la forme est un mot français réel ou un mot personnel validé.
+
+    Le MFA contient des noms propres et des déchets (« soest ») : on ne veut
+    pas en faire des hypothèses. La validité est vérifiée par le vocabulaire
+    personnel/Dragon, Lexique383, puis Grammalecte (en découpant les formes
+    apostrophiées comme « c'est » en « c » + « est »).
+    """
+    key = word.casefold()
+    if not key:
+        return False
+    if key in {w.casefold() for w in load_personal_vocabulary()} or dragon_known(word):
+        return True
+    if key in load_agreement_lexicon():
+        return True
+    checker = _grammar_checker()
+    parts = [part for part in re.split(r"['’]", key) if len(part) > 1]
+    return bool(parts) and all(checker.is_valid(part) for part in parts)
+
+
+@lru_cache(maxsize=1)
+def _mfa_probabilities() -> dict[str, float]:
+    """Probabilité de la prononciation principale de chaque mot du MFA."""
+    probabilities: dict[str, float] = {}
+    if not _MFA_PATH.exists():
+        return probabilities
+    for line in _MFA_PATH.read_text(encoding="utf-8", errors="replace").splitlines():
+        fields = line.split("\t")
+        if len(fields) < 3:
+            continue
+        word = fields[0].strip().casefold()
+        try:
+            probability = float(fields[1])
+        except ValueError:
+            continue
+        if word and probability > probabilities.get(word, 0.0):
+            probabilities[word] = probability
+    return probabilities
 
 
 @lru_cache(maxsize=1)
@@ -216,14 +268,31 @@ def closest_known_form(word: str) -> str | None:
     personal = {word.casefold() for word in load_personal_vocabulary()}
     scored: list[tuple[int, str]] = []
     for other_key, forms in index.items():
-        if abs(len(other_key) - len(key)) > 1 or other_key[:1] != key[:1]:
+        if other_key == key:
+            continue  # ne jamais proposer le mot lui-même
+        if abs(len(other_key) - len(key)) > 1:
             continue
         distance = _tokens_distance(list(key), list(other_key))
         if distance > 1:
             continue
         for form in forms:
-            score = -4 * distance - 2 * phonetic_distance(word, form)
-            if form.casefold() in personal:
+            if not is_real_word(form):
+                continue
+            sound = phonetic_distance(word, form)
+            # Une initiale différente est acceptée quand la sonorité est
+            # identique : « s'est » et « c'est » se prononcent pareil.
+            if other_key[:1] != key[:1] and sound > 0:
+                continue
+            score = -4 * distance - 2 * sound
+            if form.casefold() in personal or dragon_known(form):
+                score += 2
+            # Les mots de ponctuation dictée (« virgule », « point »…) sont des
+            # formes attendues en dictée, pas des noms rares du lexique.
+            if form.casefold() in EXPLICIT_SPOKEN_PUNCT_ENDINGS:
+                score += 2
+            # Départage général : une forme de prononciation très probable est
+            # préférable à un mot rare du dictionnaire.
+            if _mfa_probabilities().get(form.casefold(), 0.0) >= 0.9:
                 score += 2
             scored.append((score, form))
     if not scored:
@@ -279,6 +348,26 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
                 return True
         return False
 
+    def emit_whole(match: re.Match[str], candidates: list[str]) -> bool:
+        """Variantes remplaçant le mot entier (utile aux formes apostrophiées)."""
+        token = match.group(0)
+        lowered = token.casefold()
+        used = 0
+        for variant in candidates:
+            if variant.casefold() == lowered or variant.casefold() in seen:
+                continue
+            word = _match_case(variant, token)
+            candidate_text = text[: match.start()] + word + text[match.end() :]
+            key = candidate_text.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(candidate_text)
+            used += 1
+            if used >= max_per_word or len(out) >= max_variants:
+                return True
+        return False
+
     # Passe 1 : paires incontournables (a/à, son/sont…) pour TOUS les mots.
     # Passe 2 : familles phonémiques complètes. Sans cela, un mot comme « ami »
     # (qui a des variantes d'accord) épuiserait le quota avant « son ».
@@ -294,6 +383,22 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
         replacement = closest_known_form(token)
         if replacement is not None and emit(match, [replacement]):
             return out
+    # Passe prioritaire : formes apostrophiées entières (« s'est » → « c'est »).
+    # Sans elle, un mot comme « point » épuiserait le quota avant elles.
+    for match in matches:
+        token = match.group(0)
+        if "'" not in token and "’" not in token:
+            continue
+        whole = [
+            word
+            for word in families.get(phone_key(token), ())
+            if abs(len(word) - len(token)) <= 1 and is_real_word(word)
+        ]
+        near = closest_known_form(token)
+        if near is not None and near not in whole:
+            whole.append(near)
+        if emit_whole(match, whole):
+            return out
     for match in matches:
         token = match.group(0)
         lowered = token.casefold()
@@ -303,7 +408,7 @@ def homophone_variants(text: str, max_variants: int = 9, max_per_word: int = 2) 
         family = [
             word
             for word in families.get(phone_key(token), ())
-            if abs(len(word) - len(lowered)) <= 1
+            if abs(len(word) - len(lowered)) <= 1 and is_real_word(word)
         ]
         if emit(match, family):
             return out

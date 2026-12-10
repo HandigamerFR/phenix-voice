@@ -13,6 +13,7 @@ def test_commandes_et_vocabulaire_personnel_sont_autorises():
 
 
 def test_mots_inconnus_sont_signales():
+    strict.refresh()  # éviter un cache construit par un autre test
     assert strict.missing_words("vergule et sangnt") == ["vergule", "sangnt"]
     assert strict.missing_words("l'application fonctionne") == []
 

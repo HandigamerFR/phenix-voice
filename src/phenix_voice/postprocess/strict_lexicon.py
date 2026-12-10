@@ -19,7 +19,7 @@ import re
 from functools import lru_cache
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
-from phenix_voice.postprocess.dragon_vocab import is_known_word, normalize
+from phenix_voice.postprocess.dragon_vocab import is_known_word, load_known_forms, normalize
 from phenix_voice.postprocess.homophones import load_homophone_index, phonetic_distance
 from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
 
@@ -176,3 +176,7 @@ def refresh() -> None:
     _allowed_words.cache_clear()
     _canonical_index.cache_clear()
     _priority_forms.cache_clear()
+    # Les sources peuvent avoir été reconstruites avec un chemin temporaire
+    # (tests) ou modifiées par une épellation : on repart des fichiers réels.
+    load_homophone_index.cache_clear()
+    load_known_forms.cache_clear()
