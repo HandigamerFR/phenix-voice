@@ -22,6 +22,7 @@ from typing import Any
 
 from phenix_voice.postprocess.agreement import load_agreement_lexicon
 from phenix_voice.postprocess.dragon_vocab import is_known_word as dragon_known
+from phenix_voice.postprocess.grammar import NoOpGrammarChecker, build_grammar_checker
 from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
 from phenix_voice.postprocess.punctuation import EXPLICIT_SPOKEN_PUNCT_ENDINGS
 
@@ -53,10 +54,22 @@ _MAX_FAMILY = 8  # au-delà, une même prononciation (/a/) noierait la liste
 
 @lru_cache(maxsize=1)
 def _grammar_checker() -> Any:
-    """Vérificateur grammatical local, chargé paresseusement."""
-    from phenix_voice.postprocess.grammar import GrammalecteChecker
+    """Vérificateur grammatical local (NoOp si Grammalecte est absent)."""
+    return build_grammar_checker()
 
-    return GrammalecteChecker()
+
+@lru_cache(maxsize=1)
+def _common_forms() -> frozenset[str]:
+    """Mots courants versionnés, disponibles en CI sans MFA dérivé."""
+    path = Path(__file__).resolve().parent.parent / "resources" / "french_common_words.txt"
+    if not path.exists():
+        return frozenset()
+    return frozenset(
+        word.casefold()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+        for word in line.split()
+    )
 
 
 @lru_cache(maxsize=4096)
@@ -73,9 +86,16 @@ def is_real_word(word: str) -> bool:
         return False
     if key in {w.casefold() for w in load_personal_vocabulary()} or dragon_known(word):
         return True
-    if key in load_agreement_lexicon():
+    if key in load_agreement_lexicon() or key in _common_forms():
+        return True
+    if key in {word.casefold() for word in EXPLICIT_SPOKEN_PUNCT_ENDINGS}:
         return True
     checker = _grammar_checker()
+    # Sans Grammalecte, `is_valid()` renvoie True pour tout : ce n'est PAS une
+    # preuve d'existence. On refuse donc les mots non couverts par les ressources
+    # versionnées plutôt que d'inventer une validité.
+    if isinstance(checker, NoOpGrammarChecker):
+        return False
     parts = [part for part in re.split(r"['’]", key) if len(part) > 1]
     return bool(parts) and all(checker.is_valid(part) for part in parts)
 

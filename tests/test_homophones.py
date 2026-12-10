@@ -9,6 +9,8 @@ from phenix_voice.postprocess.homophones import (
     merge_homophone_alternatives,
     phone_key,
 )
+import phenix_voice.postprocess.homophones as homophone_module
+from phenix_voice.postprocess.grammar import NoOpGrammarChecker
 from phenix_voice.postprocess.suggestion_origins import classify_alternatives
 
 
@@ -50,6 +52,17 @@ def test_hypotheses_sans_mot_inexistant():
     assert variants[0] == "c'est point"
     assert all(is_real_word(w) for v in variants for w in v.split())
     assert "soest" not in " ".join(variants)
+
+
+def test_validite_sans_mfa_ni_grammalecte(monkeypatch, tmp_path):
+    """CI : MFA dérivé et Grammalecte optionnel absents, les garde-fous restent."""
+    monkeypatch.setattr(homophone_module, "_MFA_PATH", tmp_path / "absent.dict")
+    monkeypatch.setattr(homophone_module, "_grammar_checker", lambda: NoOpGrammarChecker())
+    homophone_module.load_homophone_index.cache_clear()
+    homophone_module.is_real_word.cache_clear()
+    assert is_real_word("soest") is False
+    assert is_real_word("virgule") is True
+    assert is_real_word("c'est") is True
 
 
 def test_fusion_garde_les_hypotheses_stt_en_tete():

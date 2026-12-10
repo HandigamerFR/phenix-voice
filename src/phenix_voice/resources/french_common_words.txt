@@ -1,0 +1,21 @@
+# Mots français courants non couverts par les familles d'accords Lexique383.
+# Ressource VERSIONNEE : contrairement au MFA dérivé (corpus/french_mfa_ext.dict,
+# ignoré par Git), elle est disponible en CI et pour les nouveaux contributeurs.
+# Elle complète le lexique général, elle ne remplace pas la validation utilisateur.
+a à au aux avec ce ces cet cette ces dans de des du en et est sont était étaient être
+été étée étés étées ai as avons avez ont aura aura été ayant eu eus
+je j il elle on nous vous ils elles me te se sa son ses leur leurs ma mes mon ma
+tu toi moi nous vous eux elles mien tien sien nôtre vôtre leur
+le la les un une des du de la au aux ce cet cette ces tout tous toute toutes
+quel quels quelle quelles quelque quelques chaque plusieurs autres autre
+qui que quoi dont où comment quand pourquoi comme si mais ou donc car puis
+ne pas plus moins très trop bien mal encore déjà toujours jamais souvent parfois
+ici là là-bas maintenant alors ensuite enfin après avant pendant depuis jusqu
+sur sous dans entre vers contre chez sans avec par pour dans en
+oui non peut-être peut être si merci bonjour bonne nuit
+point virgule virgule deux-points parenthèse guillemet arobase astérisque
+retour à la ligne nouveau paragraphe apostrophe tiret cadratin
+un deux trois quatre cinq six sept huit neuf dix onze douze
+premier première deuxième troisième
+je t'aime j'ai tu as il a elle a nous avons vous avez ils ont
+c'est c'était s'est s'est-on qu'est-ce qu'il qu'elle
