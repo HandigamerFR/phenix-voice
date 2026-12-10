@@ -203,6 +203,7 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
         self._foreground_hwnd = 0
         self._foreground_title = ""
         self._studio_window: Any = None  # Studio d'étalonnage ouvert depuis l'app
+        self._vocabulary_window: Any = None  # Éditeur de vocabulaire local (issue #44)
         self._sleep_before_studio = False  # dictée en veille pendant l'étalonnage ?
 
         self._session_id = time.strftime("session_%Y%m%d_%H%M%S")
@@ -263,6 +264,8 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             on_apply_grammar=self.apply_grammar_replacement,
             # Bouton « ✗ Refuser » : la suggestion écartée ne rouvre pas la fenêtre.
             on_reject_grammar=self.reject_grammar_fix,
+            # Éditeur de vocabulaire local (issue #44), sans dictée préalable
+            on_open_vocabulary=self.open_vocabulary_editor,
         )
         # Premier remplissage du cache de fenêtres depuis le thread GUI.
         self._refresh_window_cache()
@@ -360,6 +363,34 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
             self._sleep_before_studio = False
             if self.is_sleeping:
                 self.toggle_sleep("studio_closed")
+
+    # --- Éditeur de vocabulaire local (issue #44) --------------------------
+    def open_vocabulary_editor(self, written: str = "", spoken: str = "") -> None:
+        """Ouvre (ou ramène) l'éditeur local des formes orales / écrites.
+
+        Accessible sans souffle récent : les deux champs sont modifiables, et
+        une éventuelle dictée en cours n'est pas interrompue (la fenêtre
+        n'active pas le focus à l'ouverture).
+        """
+        from phenix_voice.ui.vocabulary_editor import VocabularyEditorWindow
+
+        if self._vocabulary_window is None:
+            self._vocabulary_window = VocabularyEditorWindow(on_changed=self._on_vocabulary_changed)
+        self._vocabulary_window.open_with(spoken=spoken, written=written)
+        self.injection_logger.log_action("vocabulary_editor_opened")
+
+    def _on_vocabulary_changed(self) -> None:
+        """Après une écriture dans l'éditeur : recharger le dictionnaire en mémoire.
+
+        Les caches de `load_personal_vocabulary()` et de `strict_lexicon` sont
+        déjà invalidés par l'éditeur lui-même ; ici on remet à jour l'instance
+        de `SpokenFormStore` utilisée par le post-processeur en cours.
+        """
+        store = getattr(self.processor, "spoken_forms", None)
+        reload_store = getattr(store, "reload", None)
+        if reload_store is not None:
+            reload_store()
+        self.injection_logger.log_action("vocabulary_changed")
 
     def toggle_help(self) -> None:
         """Affiche ou masque le panneau d'aide contextuelle « Que puis-je dire ? »."""

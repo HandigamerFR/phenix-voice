@@ -296,16 +296,30 @@ class CorrectionMixin:
         except Exception:
             self.open_correction_for_last()
 
-    def add_spoken_form_from_correction(self, written_text: str) -> None:
+    def add_spoken_form_from_correction(
+        self, written_text: str, heard_text: str | None = None
+    ) -> None:
         """Ajoute une forme orale personnelle depuis le volet de correction :
-        « si tu entends [segment dicté], écris [texte saisi] » (dictionnaire
-        personnel `user_data/spoken_forms.json`, prioritaire sur les règles)."""
+        « si tu entends [forme orale], écris [texte saisi] » (dictionnaire
+        personnel `user_data/spoken_forms.json`, prioritaire sur les règles).
+
+        `heard_text` vient du champ oral libre de la fenêtre de correction
+        (issue #44) ; vide, on retombe sur le dernier souffle dicté. Sans
+        souffle récent NI forme orale saisie, l'éditeur de vocabulaire s'ouvre
+        au lieu de ne rien faire.
+        """
         last = self.shadow_buffer.last_segment
         written = (written_text or "").strip()
-        if last is None or not written:
-            self.hud.set_transcript("[Aucune forme orale à ajouter]", 0.0)
+        heard = (heard_text or "").strip()
+        if not heard and last is not None:
+            heard = (last.raw_text or "").strip()
+        if not written or not heard:
+            opener = getattr(self, "open_vocabulary_editor", None)
+            if opener is not None:
+                opener(written=written, spoken=heard)
+            else:
+                self.hud.set_transcript("[Aucune forme orale à ajouter]", 0.0)
             return
-        heard = (last.raw_text or "").strip()
         ok = self.processor.spoken_forms.add(heard, written)
         # Le fragment réellement enseigné (diff) si dispo, sinon la phrase entière
         recorded = getattr(self.processor.spoken_forms, "last_recorded", None)

@@ -470,6 +470,86 @@ class SpokenFormStore:
             return True
         return False
 
+    def reload(self) -> None:
+        """Recharge le fichier depuis le disque et reconstruit l'index.
+
+        Utilisé par l'éditeur de vocabulaire (issue #44) : l'application garde
+        une instance en mémoire, elle doit voir une modification externe sans
+        redémarrage.
+        """
+        self.forms = {}
+        self._index = {}
+        self._max_words = 1
+        self.last_recorded = None
+        self._load()
+
+    def remove(self, heard_text: str) -> bool:
+        """Supprime la paire dont la forme orale est exactement `heard_text`.
+
+        Retourne `True` si elle existait et a été retirée du disque.
+        """
+        key = (heard_text or "").strip()
+        if not key or key not in self.forms:
+            return False
+        del self.forms[key]
+        self._rebuild_index()
+        self._save()
+        self.last_recorded = None
+        return True
+
+    def set_pair(self, heard_text: str, written_text: str) -> bool:
+        """Enregistre EXACTEMENT la paire saisie (éditeur de vocabulaire, issue #44).
+
+        Contrairement à `add()` (flux de dictée), aucun découpage de fragment
+        n'est tenté : l'utilisateur retrouve dans la liste la clé qu'il a
+        réellement tapée. Les refus historiques restent : vide, paire
+        identique ou forme orale de moins de deux caractères.
+        """
+        heard = (heard_text or "").strip()
+        written = (written_text or "").strip()
+        if not self._pair_is_valid(heard, written):
+            return False
+        self.forms[heard] = written
+        self._rebuild_index()
+        self._save()
+        self.last_recorded = (heard, written)
+        return True
+
+    def update(self, old_heard: str, new_heard: str, new_written: str) -> bool:
+        """Remplace une paire existante par une nouvelle (éditeur, issue #44).
+
+        Refuse si l'ancienne clé est absente, si la nouvelle paire est
+        invalide, ou si `new_heard` appartient déjà à une AUTRE paire.
+        """
+        old_key = (old_heard or "").strip()
+        heard = (new_heard or "").strip()
+        written = (new_written or "").strip()
+        if old_key not in self.forms:
+            return False
+        if not self._pair_is_valid(heard, written):
+            return False
+        if heard != old_key and heard in self.forms:
+            return False
+        del self.forms[old_key]
+        self.forms[heard] = written
+        self._rebuild_index()
+        self._save()
+        self.last_recorded = (heard, written)
+        return True
+
+    @staticmethod
+    def _pair_is_valid(heard: str, written: str) -> bool:
+        """Vrai si la paire est enregistrable (non vide, clés distinctes, orale ≥ 2)."""
+        if not heard or not written:
+            return False
+        heard_keys = command_keys(heard)
+        written_keys = command_keys(written)
+        if not heard_keys or not written_keys:
+            return False
+        if heard_keys[0] == written_keys[0]:
+            return False
+        return len(heard_keys[0]) >= 2
+
     def apply(self, text: str) -> str:
         """Applique les formes personnelles (priorité sur les règles générales)."""
         if not text or not self._index:

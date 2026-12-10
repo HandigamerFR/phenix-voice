@@ -6,5 +6,6 @@ Sous-modules :
 - ``rules``        moteur de règles déterministes (« si tu entends A, écris B ») ;
 - ``punctuation``  ponctuation hybride + routeur d'intentions ;
 - ``plausibility`` arbitre de plausibilité contextuelle et acoustique ;
-- ``symbols``      formes orales de symboles (« astérisque » → « * »).
+- ``symbols``      formes orales de symboles (« astérisque » → « * ») ;
+- ``vocabulary_editor`` lecture consolidée et écriture du vocabulaire local (issue #44).
 """

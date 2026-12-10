@@ -47,6 +47,17 @@ _PERSONAL_CACHE: tuple[float, set[str]] | None = None
 _PERSONAL_TTL_S = 30.0
 
 
+def invalidate_personal_vocabulary() -> None:
+    """Force le prochain `load_personal_vocabulary()` à relire les fichiers.
+
+    Appelé après une modification EXPLICITE du vocabulaire (éditeur, issue
+    #44) : sans cela, la paire ajoutée ne serait prise en compte qu'à
+    l'expiration du cache TTL de 30 s.
+    """
+    global _PERSONAL_CACHE
+    _PERSONAL_CACHE = None
+
+
 def load_personal_vocabulary() -> set[str]:
     """Mots écrits par l'utilisateur et acceptés malgré le dictionnaire.
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import unicodedata
+import xml.etree.ElementTree as ET
 from functools import lru_cache
 from pathlib import Path
 
@@ -43,6 +44,54 @@ def load_known_forms() -> frozenset[str]:
             if len(key) >= 2:
                 forms.add(key)
     return frozenset(forms)
+
+
+def decode_export(data: bytes) -> str:
+    """Décode un export XML Dragon selon son BOM (UTF-16 LE/BE ou UTF-8)."""
+    if data.startswith(b"\xff\xfe"):
+        return data.decode("utf-16")
+    if data.startswith(b"\xfe\xff"):
+        return data.decode("utf-16-be")
+    return data.decode("utf-8-sig", errors="replace")
+
+
+def parse_dragon_export(path: str | Path) -> list[tuple[str, str]]:
+    """Lit un export XML Dragon : liste de paires `(forme orale, forme écrite)`.
+
+    Le format n'est pas documenté. L'export réellement observé (53
+    `<Word name="…">`, aucune propriété Écrit/Oral renseignée) ne contient que
+    la forme écrite ; on lit donc défensivement :
+    - `name` de `<Word>` = forme écrite ;
+    - attribut ou propriété enfant dont le NOM mentionne oral/spoken/pronon
+      (ou « oral » en français) = forme orale.
+
+    Une entrée sans forme orale est retournée avec `""` : l'appelant l'importe
+    comme mot écrit et n'invente JAMAIS de prononciation.
+    """
+    text = decode_export(Path(path).read_bytes())
+    root = ET.fromstring(text)
+    pairs: list[tuple[str, str]] = []
+    for node in root.iter("Word"):
+        written = (node.attrib.get("name") or "").strip()
+        oral = ""
+        # Attributs directs éventuels (formats Dragon variables selon version).
+        for key, value in node.attrib.items():
+            key_folded = key.casefold()
+            if value and any(tag in key_folded for tag in ("oral", "spoken", "pronon")):
+                oral = value.strip()
+        # Propriétés enfants : <Prop name="Oral" value="…"/> ou texte direct.
+        for child in node:
+            key_folded = (child.attrib.get("name") or child.tag or "").casefold()
+            value = (child.attrib.get("value") or child.text or "").strip()
+            if not value:
+                continue
+            if any(tag in key_folded for tag in ("oral", "spoken", "pronon")):
+                oral = value
+            elif not written and any(tag in key_folded for tag in ("écrit", "ecrit", "written")):
+                written = value
+        if written or oral:
+            pairs.append((oral, written))
+    return pairs
 
 
 def is_known_word(word: str) -> bool:
