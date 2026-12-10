@@ -4,6 +4,11 @@
 
 ---
 
+### 69. Fil d'accueil des Discussions (10/12)
+
+- Discussion **#47** créée dans la catégorie Announcements : « Bienvenue — point d'entrée pour les contributeurs ». Elle résume le projet (100 % local, AMD sans CUDA, GPLv3, < 25 % terminé), les fichiers de départ, les six catégories du forum, les vérifications avant PR (rebase, pytest en mode CI, ruff), la règle « aucune issue fermée avant test terrain » et l'interdiction de publier des données personnelles.
+- L'épinglage n'est pas disponible via l'API GraphQL (`pinDiscussion` n'existe pas) : à faire manuellement dans l'interface GitHub si l'utilisateur le souhaite.
+
 ### 68. Merge de la PR #45 — éditeur de vocabulaire local (10/12)
 
 - La PR #45 de TheNinoDev (issue #44) a été mergée dans `main` : `c9ceb57`. Elle apporte l'éditeur local des formes orales/écrites, le bouton HUD « 📖 Vocabulaire », le champ forme orale libre dans la fenêtre de correction, l'import XML Dragon défensif et l'invalidation immédiate des caches.
