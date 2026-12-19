@@ -60,16 +60,20 @@ def _grammar_checker() -> Any:
 
 @lru_cache(maxsize=1)
 def _common_forms() -> frozenset[str]:
-    """Mots courants versionnés, disponibles en CI sans MFA dérivé."""
-    path = Path(__file__).resolve().parent.parent / "resources" / "french_common_words.txt"
-    if not path.exists():
-        return frozenset()
-    return frozenset(
-        word.casefold()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("#")
-        for word in line.split()
-    )
+    """Base française versionnée, disponible en CI sans MFA dérivé."""
+    resources = Path(__file__).resolve().parent.parent / "resources"
+    words: set[str] = set()
+    for name in ("french_common_words.txt", "french_lexicon.txt"):
+        path = resources / name
+        if not path.exists():
+            continue
+        words.update(
+            word.casefold()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+            for word in line.split()
+        )
+    return frozenset(words)
 
 
 @lru_cache(maxsize=4096)

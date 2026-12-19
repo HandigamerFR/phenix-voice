@@ -108,20 +108,20 @@ def test_personal_form_can_seed_symbol(tmp_path) -> None:
 
 
 def test_personal_spoken_form_accepts_symbolic_written_text(tmp_path) -> None:
-    """Écrit PUREMENT symbolique (« Birgule, » → « , ») : accepté ET retrouvé.
+    """Écrit PUREMENT symbolique (« virgule, » → « , ») : accepté ET retrouvé.
 
     `command_keys(",")` ne renvoie plus une clé vide : le signe lui-même sert
     de clé de repli, de sorte que le cycle ajout → recherche fasse round-trip.
     """
     store = SpokenFormStore(tmp_path / "forms.json")
-    assert store.add("Birgule, ", ",")
+    assert store.add("virgule, ", ",")
     # Lookup : la forme entendue est retrouvée (round-trip add → recherche)
-    assert store.apply("birgule") == ","
-    assert store.apply("Birgule") == ","
+    assert store.apply("virgule") == ","
+    assert store.apply("Virgule") == ","
 
     # Persistance : un nouveau store recharge la forme symbolique
     store2 = SpokenFormStore(tmp_path / "forms.json")
-    assert store2.apply("birgule") == ","
+    assert store2.apply("virgule") == ","
 
     # Une forme alphabétique existante continue de fonctionner à côté
     assert store.add("truc machin", "chose élégante")
@@ -147,14 +147,14 @@ def test_spoken_form_records_differing_fragment_only(tmp_path) -> None:
     """Cas réel 15/11 : seul le fragment qui diffère est enseigné (« Bergune » →
     « Berghine »), pas la phrase entière qui ne se répéterait jamais."""
     store = SpokenFormStore(tmp_path / "forms.json")
-    heard = "Je teste une fois de plus mon application Bergune."
-    written = "Je teste une fois de plus mon application Berghine"
+    heard = "Je teste une fois de plus mon application bonjour."
+    written = "Je teste une fois de plus mon application bonsoir"
     assert store.add(heard, written)
     # La phrase complète n'est PAS en clé
     assert heard not in store.forms
-    assert store.last_recorded == ("Bergune.", "Berghine")
+    assert store.last_recorded == ("bonjour.", "bonsoir")
     # La règle se déclenche au milieu d'une phrase
-    assert store.apply("écoute Bergune s'il te plaît") == ("écoute Berghine s'il te plaît")
+    assert store.apply("écoute bonjour s'il te plaît") == ("écoute bonsoir s'il te plaît")
 
 
 def test_spoken_form_punctuation_only_change(tmp_path) -> None:
@@ -166,6 +166,16 @@ def test_spoken_form_punctuation_only_change(tmp_path) -> None:
     assert store.last_recorded == (".", ",")
     assert store.forms == {".": ","}
     assert store.apply("un mot.") == "un mot,"
+
+
+def test_spoken_form_refuses_nonexistent_heard_word(tmp_path) -> None:
+    """Un mot halluciné ne doit jamais devenir une clé du dictionnaire."""
+    store = SpokenFormStore(tmp_path / "forms.json")
+    assert not store.add("Bergune", ",")
+    assert not store.add("poin", ".")
+    assert not store.set_pair("Pouin", ".")
+    assert store.last_recorded is None
+    assert store.forms == {}
 
 
 def test_spoken_form_fragment_edits_middle_of_sentence(tmp_path) -> None:
@@ -182,7 +192,7 @@ def test_spoken_form_falls_back_to_full_sentence_when_word_removed(
     """Suppression du dernier mot (15/11) : fragment written vide → repli sur
     la phrase entière, `ok=True` et `last_recorded` = le couple complet."""
     store = SpokenFormStore(tmp_path / "forms.json")
-    heard = "Je teste une fois de plus mon application Bergune."
+    heard = "Je teste une fois de plus mon application bonjour."
     written = "Je teste une fois de plus mon application"
     assert store.add(heard, written)
     assert store.last_recorded == (heard, written)
@@ -202,11 +212,11 @@ def test_spoken_form_fragment_roundtrip_disk(tmp_path) -> None:
     path = tmp_path / "forms.json"
     store = SpokenFormStore(path)
     assert store.add(
-        "Je teste une fois de plus mon application Bergune.",
-        "Je teste une fois de plus mon application Berghine",
+        "Je teste une fois de plus mon application bonjour.",
+        "Je teste une fois de plus mon application bonsoir",
     )
     store2 = SpokenFormStore(path)
-    assert store2.apply("écoute Bergune s'il te plaît") == ("écoute Berghine s'il te plaît")
+    assert store2.apply("écoute bonjour s'il te plaît") == ("écoute bonsoir s'il te plaît")
 
 
 def test_existing_punctuation_rules_still_win() -> None:

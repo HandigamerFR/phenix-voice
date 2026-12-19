@@ -64,23 +64,23 @@ def _editor(tmp_path: Path) -> VocabularyEditor:
 def test_store_set_pair_update_remove_and_reload(tmp_path) -> None:
     path = tmp_path / "forms.json"
     store = SpokenFormStore(path)
-    assert store.set_pair("Bergune", "Berghine")
-    assert store.apply("écoute Bergune s'il te plaît") == "écoute Berghine s'il te plaît"
+    assert store.set_pair("bonjour", "bonsoir")
+    assert store.apply("écoute bonjour s'il te plaît") == "écoute bonsoir s'il te plaît"
 
     # Modification de la forme écrite, clé orale conservée.
-    assert store.update("Bergune", "Bergune", "Berghine!")
-    assert store.forms == {"Bergune": "Berghine!"}
+    assert store.update("bonjour", "bonjour", "bonsoir!")
+    assert store.forms == {"bonjour": "bonsoir!"}
 
     # Renommage de la clé orale.
-    assert store.update("Bergune", "Bergoun", "Berghine")
-    assert store.forms == {"Bergoun": "Berghine"}
+    assert store.update("bonjour", "salut", "bonsoir")
+    assert store.forms == {"salut": "bonsoir"}
 
     # Un nouveau magasin relit le disque.
     reloaded = SpokenFormStore(path)
-    assert reloaded.forms == {"Bergoun": "Berghine"}
+    assert reloaded.forms == {"salut": "bonsoir"}
 
-    assert store.remove("Bergoun")
-    assert not store.remove("Bergoun")
+    assert store.remove("salut")
+    assert not store.remove("salut")
     assert SpokenFormStore(path).forms == {}
 
     # `reload()` prend en compte une écriture externe sans redémarrage.
@@ -175,22 +175,22 @@ def test_entries_deduplicate_identical_pairs(tmp_path) -> None:
 def test_editor_crud_refreshes_caches_immediately(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     invalidate_personal_vocabulary()
-    assert "zorglubien" not in load_personal_vocabulary()
-    assert not strict_lexicon.is_word_known("zorglubien")
+    assert "nouveau mot" not in load_personal_vocabulary()
+    assert not strict_lexicon.is_word_known("nouveau mot")
 
     editor = VocabularyEditor()
-    assert editor.add_pair("zorglubien oral", "zorglubien")
+    assert editor.add_pair("nouveau mot oral", "nouveau mot")
     # Sans invalidation, le cache TTL de 30 s garderait l'ancienne valeur.
-    assert "zorglubien" in load_personal_vocabulary()
-    assert strict_lexicon.is_word_known("zorglubien")
+    assert "nouveau mot" in load_personal_vocabulary()
+    assert strict_lexicon.is_word_known("nouveau mot")
 
-    assert editor.update_pair("zorglubien oral", "zorglubien autre", "zorglubien bis")
-    assert "zorglubien bis" in load_personal_vocabulary()
-    assert "zorglubien" not in load_personal_vocabulary()
+    assert editor.update_pair("nouveau mot oral", "nouveau mot autre", "nouveau mot bis")
+    assert "nouveau mot bis" in load_personal_vocabulary()
+    assert "nouveau mot" not in load_personal_vocabulary()
 
-    assert editor.remove_pair("zorglubien autre")
-    assert "zorglubien bis" not in load_personal_vocabulary()
-    assert not strict_lexicon.is_word_known("zorglubien bis")
+    assert editor.remove_pair("nouveau mot autre")
+    assert "nouveau mot bis" not in load_personal_vocabulary()
+    assert not strict_lexicon.is_word_known("nouveau mot bis")
     # Nettoyage des caches globaux pour les tests suivants.
     invalidate_personal_vocabulary()
     strict_lexicon.refresh()
@@ -248,30 +248,30 @@ def test_window_adds_pair_without_any_breath(qapp, tmp_path) -> None:
     assert win.spoken_edit.text() == ""
     assert win.written_edit.text() == ""
 
-    win.spoken_edit.setText("Bergune")
-    win.written_edit.setText("Berghine")
+    win.spoken_edit.setText("bonjour")
+    win.written_edit.setText("bonsoir")
     win.add_btn.click()
 
-    assert SpokenFormStore(editor.spoken_forms_path).forms == {"Bergune": "Berghine"}
+    assert SpokenFormStore(editor.spoken_forms_path).forms == {"bonjour": "bonsoir"}
     assert win.table.rowCount() == 1
     win.close()
 
 
 def test_window_prefill_selection_update_and_delete(qapp, tmp_path) -> None:
     editor = _editor(tmp_path)
-    assert editor.add_pair("Bergune", "Berghine")
+    assert editor.add_pair("bonjour", "bonsoir")
     win = VocabularyEditorWindow(editor=editor)
-    win.open_with(spoken="Bergune", written="Berghine")
-    assert win.spoken_edit.text() == "Bergune"
-    assert win.written_edit.text() == "Berghine"
+    win.open_with(spoken="bonjour", written="bonsoir")
+    assert win.spoken_edit.text() == "bonjour"
+    assert win.written_edit.text() == "bonsoir"
 
     win.table.selectRow(0)
     assert win.update_btn.isEnabled()
     assert win.delete_btn.isEnabled()
 
-    win.written_edit.setText("Berghine!")
+    win.written_edit.setText("bonsoir!")
     win.update_btn.click()
-    assert SpokenFormStore(editor.spoken_forms_path).forms == {"Bergune": "Berghine!"}
+    assert SpokenFormStore(editor.spoken_forms_path).forms == {"bonjour": "bonsoir!"}
 
     win.table.selectRow(0)
     win.delete_btn.click()
@@ -282,12 +282,12 @@ def test_window_prefill_selection_update_and_delete(qapp, tmp_path) -> None:
 
 def test_window_filter_narrows_rows(qapp, tmp_path) -> None:
     editor = _editor(tmp_path)
-    assert editor.add_pair("Bergune", "Berghine")
+    assert editor.add_pair("bonjour", "bonsoir")
     assert editor.add_pair("truc", "chose")
     win = VocabularyEditorWindow(editor=editor)
 
     assert win.table.rowCount() == 2
-    win.filter_edit.setText("berg")
+    win.filter_edit.setText("bonj")
     assert win.table.rowCount() == 1
     win.filter_edit.setText("source inconnue")
     assert win.table.rowCount() == 0
@@ -296,7 +296,7 @@ def test_window_filter_narrows_rows(qapp, tmp_path) -> None:
 
 def test_window_hides_learned_history_by_default(qapp, tmp_path) -> None:
     editor = _editor(tmp_path)
-    assert editor.add_pair("Bergune", "Berghine")
+    assert editor.add_pair("bonjour", "bonsoir")
     _write_json(
         editor.rules_path,
         {"utterance_rules": {"il fait ça": "Effacer ça"}},
@@ -304,7 +304,7 @@ def test_window_hides_learned_history_by_default(qapp, tmp_path) -> None:
     win = VocabularyEditorWindow(editor=editor)
     win.open_with()
     assert win.table.rowCount() == 1
-    assert win.table.item(0, 0).text() == "Bergune"
+    assert win.table.item(0, 0).text() == "bonjour"
     win.close()
 
 

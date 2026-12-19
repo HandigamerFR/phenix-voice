@@ -4,13 +4,21 @@
 
 ---
 
+### 72. Base française versionnée et garde-fou sur les mots inexistants (19/12)
+
+- Décision de l'utilisateur : ne pas publier la liste extraite de Dragon, mais reconstruire une base commune à partir de ressources générales. `tools/build_french_lexicon.py` génère `src/phenix_voice/resources/french_lexicon.txt` (**61 090 mots**) depuis `lexique_accords.tsv` (Lexique383, CC BY-SA 4.0), `french_common_words.txt` et `pluriels_irreguliers.txt`. Aucune donnée de `user_data/`, aucun export Dragon, aucun MFA dérivé.
+- Cette base est maintenant utilisée par `strict_lexicon` et `homophones.is_real_word()` en plus des mots courants, donc disponible en CI.
+- Garde-fou : `symbols._heard_form_allowed()` refuse toute forme orale qui n'est pas un mot réel pour `add()`, `set_pair()` et `update()` — `Bergune`, `poin`, `Pouin` sont refusés. La paire `Bergune → ,` a été retirée du dictionnaire personnel (sauvegarde `user_data/spoken_forms.backup_20261219_184927.json`) ; seule `virgule → ,` reste.
+- Tests : 19 `symbols`, 15 éditeur, base française dédiée verts ; suite complète mode CI 347 passés / 3 skippés. Aucune issue fermée.
+
 ### 71. Fragment minimal pour les corrections de ponctuation (19/12)
 
 - Retour utilisateur : la première entrée de `spoken_forms.json` enregistrait toute la phrase (« Je teste … Bergune. » → « Je teste … application, ») alors que seul le signe changeait. Les mots inchangés ne doivent pas apparaître comme corrigés.
 - Correctif dans `symbols.py` : l'alignement préfixe/suffixe conserve désormais la ponctuation (auparavant `command_keys()` la retirait, ce qui masquait le changement). Quand un seul signe diffère, `split_spoken_fragment()` retourne `(ancien signe, nouveau signe)` ; `SpokenFormStore.add()` accepte ces paires courtes, `apply()` les applique en fin d'énoncé, et `set_pair()`/l'éditeur gardent la paire exacte quand l'utilisateur saisit volontairement une forme orale.
 - Exemple terrain : « … Bergune. » → « … application, » donne maintenant `.` → `,`.
 - 18 tests `symbols`, 15 tests éditeur verts ; suite complète mode CI 344 passés / 3 skippés.
-- Sur validation initiale, `tools/normalize_spoken_forms.py` a normalisé l'entrée en `.` → `,` avec sauvegarde datée. L'utilisateur est ensuite revenu dessus : le mot entendu était `Bergune`, et la forme orale réellement prononcée `virgule`. Décision finale : stocker **les deux paires** `virgule` → `,` et `Bergune` → `,` (nouvelle sauvegarde `user_data/spoken_forms.backup_20261219_183620.json`). Vérification : `apply("Bergune")` et `apply("virgule")` renvoient `,`. Aucune donnée utilisateur n'est versionnée.
+- Après plusieurs allers-retours, décision finale : `Bergune` est une hallucination Whisper et **ne doit jamais devenir une clé du dictionnaire** ; seule la paire `virgule` → `,` reste (sauvegardes `...backup_20261219_183620.json` et `...backup_20261219_184927.json`).
+- Garde-fou ajouté dans `symbols.py` : `_heard_form_allowed()` refuse toute forme orale qui n'est pas un mot réel (`is_real_word()`, en tenant compte des expressions et de la ponctuation), pour `add()`, `set_pair()` et `update()`. Un test dédié vérifie le refus de « Bergune », « poin » et « Pouin ». Aucune donnée utilisateur n'est versionnée.
 
 ### 70. Éditeur de vocabulaire : dictionnaire par défaut, pas historique (19/12)
 

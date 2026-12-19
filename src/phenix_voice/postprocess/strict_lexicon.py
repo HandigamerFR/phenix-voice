@@ -41,16 +41,20 @@ _COMMAND_WORDS = frozenset(
 
 @lru_cache(maxsize=1)
 def _common_words() -> frozenset[str]:
-    """Mots courants versionnés, disponibles même sans MFA dérivé (CI)."""
-    path = Path(__file__).resolve().parent.parent / "resources" / "french_common_words.txt"
-    if not path.exists():
-        return frozenset()
-    return frozenset(
-        word.casefold()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("#")
-        for word in line.split()
-    )
+    """Base française versionnée, disponible même sans MFA dérivé (CI)."""
+    resources = Path(__file__).resolve().parent.parent / "resources"
+    words: set[str] = set()
+    for name in ("french_common_words.txt", "french_lexicon.txt"):
+        path = resources / name
+        if not path.exists():
+            continue
+        words.update(
+            word.casefold()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+            for word in line.split()
+        )
+    return frozenset(words)
 
 
 def _source_words() -> set[str]:

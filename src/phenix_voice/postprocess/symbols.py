@@ -357,6 +357,28 @@ def _is_punctuation_only(text: str) -> bool:
     return bool(cleaned) and _PUNCT_ONLY_RE.match(cleaned) is not None
 
 
+def _heard_form_allowed(heard: str, known: dict[str, str]) -> bool:
+    """Refuse une forme orale qui n'existe pas dans la langue.
+
+    Un mot sorti du décodage (« Bergune ») ne doit jamais devenir une clé du
+    dictionnaire : ce serait entretenir l'hallucination qu'on cherche à
+    éliminer. Les signes de ponctuation et les paires déjà validées restent
+    autorisées ; import local pour éviter un cycle `homophones` ↔ `symbols`.
+    """
+    if _is_punctuation_only(heard):
+        return True
+    if heard in known:
+        return True
+    from phenix_voice.postprocess.homophones import is_real_word
+
+    parts = [part for part in re.split(r"\s+", heard.strip()) if part]
+    if not parts:
+        return False
+    return all(
+        _is_punctuation_only(part) or is_real_word(part.strip(".,;:!?«»()[]\"'’")) for part in parts
+    )
+
+
 def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
     """Extrait le fragment qui diffère entre « entendu » et « écrit » (décision 15/11).
 
@@ -493,6 +515,8 @@ class SpokenFormStore:
         for cand_heard, cand_written in candidates:
             if not cand_heard or not cand_written:
                 continue
+            if not _heard_form_allowed(cand_heard, self.forms):
+                continue
             heard_keys = command_keys(cand_heard)
             written_keys = command_keys(cand_written)
             if not heard_keys or not written_keys:
@@ -550,6 +574,8 @@ class SpokenFormStore:
         written = (written_text or "").strip()
         if not self._pair_is_valid(heard, written):
             return False
+        if not _heard_form_allowed(heard, self.forms):
+            return False
         self.forms[heard] = written
         self._rebuild_index()
         self._save()
@@ -568,6 +594,8 @@ class SpokenFormStore:
         if old_key not in self.forms:
             return False
         if not self._pair_is_valid(heard, written):
+            return False
+        if not _heard_form_allowed(heard, self.forms):
             return False
         if heard != old_key and heard in self.forms:
             return False
