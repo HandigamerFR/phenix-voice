@@ -4,6 +4,14 @@
 
 ---
 
+### 75. Prototype : prior de fréquence + candidats phonétiques (19/12)
+
+- À la demande de l'utilisateur, prototype local pour « comprendre » le contexte sans GPU ni réseau à l'exécution. Constat préalable : le modèle de langue local est **vide par défaut** (amorçage désactivé à cause de la quarantaine), la plausibilité est une liste codée en dur (score de base 0,85 pour tout), et le bon mot n'est souvent pas dans les hypothèses Whisper.
+- Nouvelle ressource versionnée `src/phenix_voice/resources/french_frequencies.tsv` : **125 653 formes**, fréquences livres + sous-titres de Lexique383 (CC BY-SA 4.0, licence déjà dans le dépôt), générée par `tools/build_french_frequencies.py` depuis le TSV source de 25 Mo téléchargé à la compilation (non versionné). Aucune donnée personnelle, aucun export Dragon.
+- Nouveau module `postprocess/phonetic_candidates.py` : la fréquence d'une hypothèse est celle de son **mot le plus rare** — une expression n'est crédible que si tous ses mots le sont (« verses » ≈ 1, « diverses » ≈ 27). Les candidats sont des mots réels dont la clé phonétique approximative est identique ou à une lettre près ; les garde-fous de `suggestion_scorer` sont réutilisés. Branchement dans `main.py` derrière `PHENIX_PHONETIC_RESCORE=1` (opt-in) : les candidats alimentent aussi la fenêtre « Corriger ça ».
+- Banc texte `tools/bench_hypothesis_rescore.py` : **2/4 cas résolus** — les deux « Dix verses » deviennent « diverses ». Non résolus : « Dix verres » (expression plausible toute seule, il faut un vrai modèle de contexte — un corpus du XIXᵉ siècle testé ne contient même pas « requêtes ») et « Parandise firmante » (il faut rapprocher des **phrases de commande** connues, pas seulement des mots). Ces deux points restent à traiter, sans surapprentissage sur le cas.
+- Tests : 5 nouveaux tests dont le repli sans ressource (CI) ; suite complète mode CI **352 passés / 3 skippés**, ruff vert. Aucune issue fermée ; prototype non activé par défaut avant test terrain.
+
 ### 74. Banc d'hypothèses : cas « dix verses » et faute de parenthèse (19/12)
 
 - L'utilisateur a confirmé que « dix verses » devait être **« diverses »** (réponse à la question restée vide, donnée ensuite à l'oral). Confirmation du §73.

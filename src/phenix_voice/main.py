@@ -36,6 +36,10 @@ from phenix_voice.postprocess.coherence import (
 )
 from phenix_voice.postprocess.context_memory import ContextMemory
 from phenix_voice.postprocess.plausibility import PlausibilityArbitrator
+from phenix_voice.postprocess.phonetic_candidates import (
+    phonetic_candidates,
+    rescore_phonetic,
+)
 from phenix_voice.postprocess.agreement import merge_agreement_alternatives
 from phenix_voice.postprocess.grammar import build_grammar_checker
 from phenix_voice.postprocess.hallucination import (
@@ -617,11 +621,11 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                 # commande vitale. On ne remplace que sur marge nette.
                 personal = load_personal_vocabulary()
                 frequencies = load_choice_frequencies()
+                context_text = " ".join(
+                    part for part in (prompt_ctx, target.text if target else "") if part
+                )
                 self._stage("scoring_loaded")
                 if fp_match is None and arbitrated.ranked_alternatives:
-                    context_text = " ".join(
-                        part for part in (prompt_ctx, target.text if target else "") if part
-                    )
                     chosen, changed = choose_best_text(
                         arbitrated.best_text,
                         arbitrated.ranked_alternatives,
@@ -640,6 +644,29 @@ class PhenixVoiceController(CorrectionMixin, MicStateMixin):
                         )
                         arbitrated = replace(arbitrated, best_text=chosen)
                 self._stage("reranked")
+
+                # Prototype #39 (opt-in) : quand l'audio ne distingue plus deux
+                # formes, le prior de fréquence du français peut trancher. Les
+                # candidats phonétiques alimentent AUSSI la fenêtre « Corriger ça »
+                # pour que l'utilisateur garde toujours la main.
+                if os.environ.get("PHENIX_PHONETIC_RESCORE", "0") == "1" and fp_match is None:
+                    extra = phonetic_candidates(arbitrated.best_text)
+                    if extra:
+                        merged = list(arbitrated.ranked_alternatives)
+                        for candidate in extra:
+                            if candidate not in merged:
+                                merged.append(candidate)
+                        arbitrated = replace(arbitrated, ranked_alternatives=merged[:9])
+                    rescored, changed, reason = rescore_phonetic(arbitrated.best_text, context_text)
+                    if changed:
+                        self.injection_logger.log_action(
+                            "phonetic_rescore",
+                            before=arbitrated.best_text,
+                            after=rescored,
+                            reason=reason,
+                        )
+                        arbitrated = replace(arbitrated, best_text=rescored)
+                self._stage("phonetic_candidates")
 
                 # Mode strict : on tente d'abord un rabattement GENERAL sur une
                 # forme connue proche (vergule -> virgule). Aucun cas écrit à la
