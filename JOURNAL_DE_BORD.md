@@ -10,7 +10,7 @@
 - Correctif dans `symbols.py` : l'alignement préfixe/suffixe conserve désormais la ponctuation (auparavant `command_keys()` la retirait, ce qui masquait le changement). Quand un seul signe diffère, `split_spoken_fragment()` retourne `(ancien signe, nouveau signe)` ; `SpokenFormStore.add()` accepte ces paires courtes, `apply()` les applique en fin d'énoncé, et `set_pair()`/l'éditeur gardent la paire exacte quand l'utilisateur saisit volontairement une forme orale.
 - Exemple terrain : « … Bergune. » → « … application, » donne maintenant `.` → `,`.
 - 18 tests `symbols`, 15 tests éditeur verts ; suite complète mode CI 344 passés / 3 skippés.
-- Sur validation de l'utilisateur, `tools/normalize_spoken_forms.py` a normalisé l'entrée existante en `.` → `,` avec sauvegarde datée (`user_data/spoken_forms.backup_20261219_181020.json`). Les quatre autres paires étaient déjà correctes. Vérification : `apply("un mot.")` → `"un mot,"`. Aucune donnée utilisateur n'est versionnée.
+- Sur validation initiale, `tools/normalize_spoken_forms.py` a normalisé l'entrée en `.` → `,` avec sauvegarde datée. L'utilisateur est ensuite revenu dessus : le mot entendu était `Bergune`, et la forme orale réellement prononcée `virgule`. Décision finale : stocker **les deux paires** `virgule` → `,` et `Bergune` → `,` (nouvelle sauvegarde `user_data/spoken_forms.backup_20261219_183620.json`). Vérification : `apply("Bergune")` et `apply("virgule")` renvoient `,`. Aucune donnée utilisateur n'est versionnée.
 
 ### 70. Éditeur de vocabulaire : dictionnaire par défaut, pas historique (19/12)
 
