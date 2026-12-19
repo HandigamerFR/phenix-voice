@@ -4,6 +4,14 @@
 
 ---
 
+### 77. Correction du décodage contraint et nettoyage du MFA à la source (19/12)
+
+- Retour terrain après lancement : les mots inconnus n'avaient pas disparu, et des apostrophes apparaissaient au milieu de mots (`Enqu'être`, `Complét'emmenant`, `Complét'emmen`). Analyse du prototype : le masque autorisait la **fin de transcription** et les **séparateurs** même sur un mot inachevé — le décodeur pouvait donc s'arrêter sur un préfixe valide (`Vir` = préfixe de `viril`, `Épast` = `É` + `past`).
+- Correctifs : fin de transcription et ponctuation uniquement sur un nœud terminal ; apostrophe retirée des coupures de mot (elle reste dans le trie pour `aujourd'hui`) ; token à espace initial traité comme début du mot suivant ; préfixe inconnu interdit de prolonger le mot ; élisions générales `l'/d'/qu'/j'/m'` devant voyelle ou `h` muet ; mots MFA filtrés par `is_real_word()`. Vérifié avec le vrai tokeniseur : bloqués `Vir`, `Devent`, `Épast`, `Évangélis`, `Enqu'être`, `Complét'emmenant`, `hypoters`, `soest` ; décodables `hypothèses`, `paramétrées`, `fermante`, `parenthèse fermante`, `l'homme`, `diverses`.
+- **Déchets MFA à la source** : `corpus/french_mfa_ext.dict` vient du dictionnaire MFA générique (pas des dictées de l'utilisateur) : **36 032 mots retirés sur 105 752** — noms propres (`aadorf`, `aarhus`), mots étrangers, abréviations, marqueur `[bracketed]`. `tools/clean_mfa_dict.py` écrit `corpus/french_mfa_clean.dict` (71 076 lignes, ignoré par Git), que `homophones.py` utilise en priorité ; l'original sert de repli. Le vocabulaire personnel est conservé par `is_real_word()`.
+- Note : la première instance lancée a été arrêtée par le timeout de 10 minutes de l'outil d'exécution, pas par un crash de l'application. À relancer sans limite.
+- Tests : 360 passés / 3 skippés, ruff vert. Aucune issue fermée.
+
 ### 76. Prototype de décodage contraint au français (19/12)
 
 - Nouvelle dictée terrain : des mots hors français continuent d'être écrits. Relevé dans `session_trace.jsonl` : `hypoters`, `Paramétrie`, `Vergul`, `Moyinie`, `Véril`, `firmante`, `fassir`, `phance` — tous refusés par `is_real_word()` **et** par le lexique strict, mais le mode strict reste opt-in : le filtre existe, il n'est simplement pas appliqué. Exemple 19:51:09 : « Par une tasse firmante », alors que `par une tasse fermante` figurait dans les hypothèses.

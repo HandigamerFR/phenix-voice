@@ -59,14 +59,55 @@ def expand_french_forms(words: Iterable[str]) -> set[str]:
     return result
 
 
+def _clean_token(token: str) -> str:
+    """Texte lisible d'un token byte-pair (Whisper code l'espace en `Ġ`)."""
+    return (token or "").replace("Ġ", " ").replace("Ċ", "\n").strip()
+
+
+def expand_elisions(words: Iterable[str]) -> set[str]:
+    """Ajoute les élisions courantes des mots à initiale vocalique ou `h` muet.
+
+    Règle générale du français, sans liste de mots écrite à la main : `l'`,
+    `d'`, `qu'`, `j'` et `m'` devant une voyelle (ex. `l'homme`, `qu'il`). On ne
+    l'applique qu'aux mots courants fournis, pour garder un trie raisonnable.
+    """
+    initials = set("aeiouyàâäéèêëîïôùûüœæh")
+    result: set[str] = set()
+    for word in words:
+        if not word or word[0].casefold() not in initials:
+            continue
+        for prefix in ("l", "d", "qu", "j", "m"):
+            form = prefix + "'" + word
+            result.add(form)
+            result.add(form.capitalize())
+    return result
+
+
 def is_separator_token(token: str) -> bool:
     """Vrai si le token ne contient que des espaces ou de la ponctuation.
 
-    Les byte-pair tokens Whisper utilisent `Ġ` pour l'espace et `Ċ` pour le
-    retour à la ligne : ces marqueurs sont nettoyés avant le test.
+    L'apostrophe est incluse : c'est un séparateur *autorisé*, mais pas une
+    coupure de mot — les formes élidées (« l'homme ») sont dans le trie.
     """
-    cleaned = (token or "").replace("Ġ", " ").replace("Ċ", "\n").strip()
+    cleaned = _clean_token(token)
     return not cleaned or all(not character.isalnum() for character in cleaned)
+
+
+def is_word_break(token: str) -> bool:
+    """Vrai si le token coupe réellement le mot en cours (hors apostrophe).
+
+    Un token comme « ferm » commence par un espace mais porte le début du mot
+    suivant : il ne doit PAS être confondu avec un séparateur, sinon la suite
+    « parenthèse fermante » perd son préfixe. L'apostrophe, elle, reste dans
+    le mot pour permettre les formes élidées sans autoriser « Enqu'être ».
+    """
+    raw = (token or "").replace("Ġ", " ").replace("Ċ", "\n")
+    cleaned = raw.strip()
+    if not cleaned:
+        return True  # espace ou retour à la ligne seuls
+    if raw[:1].isspace():
+        return False  # début de mot suivant, à garder dans le préfixe
+    return all(not character.isalnum() and character not in "'’" for character in cleaned)
 
 
 class FrenchConstraint:
@@ -107,6 +148,9 @@ class FrenchConstraint:
                     node = node.children.setdefault(token_id, _Node())
                 node.terminal = True
 
+        # La racine represente un mot vide : après une ponctuation, le décodeur
+        # doit pouvoir finir ou commencer un nouveau mot.
+        self.root.terminal = True
         # Un mot terminé doit pouvoir être suivi d'un nouveau mot : seuls les
         # tokens commençant par un espace ouvrent une nouvelle forme.
         self.word_starts = {
@@ -131,18 +175,28 @@ class FrenchConstraint:
         for token_id in reversed(generated):
             if token_id >= self.eot_token:
                 continue
-            if is_separator_token(self.text_of(token_id)):
+            text = self.text_of(token_id)
+            if text[:1].isspace():
+                # Token à espace initial : c'est le premier token du mot en
+                # cours, on l'inclut et on ignore tout ce qui le précède.
+                suffix.append(token_id)
+                break
+            if is_word_break(text):
                 break
             suffix.append(token_id)
         node = self.root
         for token_id in reversed(suffix):
             following = node.children.get(token_id)
             if following is None:
-                return None
+                # Préfixe impossible : on interdit de prolonger ce mot, mais on
+                # laisse le décodeur enchaîner sur un nouveau mot ou un signe.
+                return self.separators | self.word_starts
             node = following
-        allowed = set(node.children) | self.separators | {self.eot_token}
+        allowed = set(node.children)
         if node.terminal:
-            allowed |= self.word_starts
+            # Un mot inachevé ne peut ni s'arrêter ici ni accueillir une
+            # apostrophe ou un signe : c'était la faille « Vir » / « Enqu'être ».
+            allowed |= self.separators | self.word_starts | {self.eot_token}
         return allowed
 
     def mask(self, logits: "np.ndarray", generated: list[int]) -> "np.ndarray":

@@ -29,7 +29,11 @@ import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
-from phenix_voice.stt.french_constraint import FrenchConstraint, expand_french_forms
+from phenix_voice.stt.french_constraint import (
+    FrenchConstraint,
+    expand_elisions,
+    expand_french_forms,
+)
 from phenix_voice.stt.mel import compute_log_mel_spectrogram
 
 
@@ -252,19 +256,26 @@ class WhisperDirectMLEngine:
         self.french_constraint: FrenchConstraint | None = None
         if os.environ.get("PHENIX_CONSTRAIN_FRENCH", "0") == "1":
             from phenix_voice.postprocess.agreement import load_agreement_lexicon
-            from phenix_voice.postprocess.homophones import load_homophone_index
+            from phenix_voice.postprocess.homophones import is_real_word, load_homophone_index
             from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
             from phenix_voice.postprocess.phonetic_candidates import load_frequencies
             from phenix_voice.postprocess.punctuation import EXPLICIT_SPOKEN_PUNCT_ENDINGS
 
             allowed_words = (
                 set(load_frequencies())
-                | set(load_homophone_index()[0])
+                # Le MFA contient des noms propres et des déchets (« soest ») :
+                # on ne garde que les formes réellement françaises.
+                | {word for word in load_homophone_index()[0] if is_real_word(word)}
                 | set(load_personal_vocabulary())
                 | set(EXPLICIT_SPOKEN_PUNCT_ENDINGS)
             )
             for family in load_agreement_lexicon().values():
                 allowed_words.update(family)
+            # Élisions des mots courants uniquement : garder le trie raisonnable.
+            common_words = {
+                word for word, frequency in load_frequencies().items() if frequency >= 5
+            }
+            allowed_words |= expand_elisions(common_words)
             self.french_constraint = FrenchConstraint(
                 self.tokenizer, self.eot_token, expand_french_forms(allowed_words)
             )

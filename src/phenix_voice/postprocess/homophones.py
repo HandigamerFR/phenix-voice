@@ -4,8 +4,9 @@ Retour terrain 05/12 : il manque des hypothèses pour les mots qui peuvent
 s'écrire de plusieurs façons (« a / à », « ou / où », « son / sont »…). Quand
 Whisper choisit la mauvaise graphie, redire dix fois la commande ne suffit pas.
 
-La ressource ``corpus/french_mfa_ext.dict`` (~107 000 entrées, licence du
-corpus MFA) contient déjà, pour chaque mot, sa prononciation IPA. On construit
+La ressource ``corpus/french_mfa_clean.dict`` (issue du dictionnaire MFA
+générique, nettoyé par ``tools/clean_mfa_dict.py``) contient, pour chaque mot
+français, sa prononciation IPA. On construit
 un index ``prononciation → mots`` en mémoire, une seule fois, sans GPU, sans
 réseau et sans modèle supplémentaire. Le correctif ne touche jamais le texte
 écrit par défaut : il propose seulement des variantes dans la boîte « Corriger
@@ -27,7 +28,11 @@ from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
 from phenix_voice.postprocess.punctuation import EXPLICIT_SPOKEN_PUNCT_ENDINGS
 
 _CORPUS_DIR = Path(__file__).resolve().parents[3] / "corpus"
-_MFA_PATH = _CORPUS_DIR / "french_mfa_ext.dict"
+# Le dictionnaire MFA générique contient noms propres et mots étrangers. On
+# lui préfère la version nettoyée produite par `tools/clean_mfa_dict.py` ;
+# l'original sert de repli tant que le nettoyage n'a pas été exécuté.
+_CLEAN_MFA_PATH = _CORPUS_DIR / "french_mfa_clean.dict"
+_MFA_PATH = _CLEAN_MFA_PATH if _CLEAN_MFA_PATH.exists() else _CORPUS_DIR / "french_mfa_ext.dict"
 _OOV_PATH = _CORPUS_DIR / "oov_extra.dict"
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿŒœÆæ]+(?:['’][A-Za-zÀ-ÿŒœÆæ]+)*")
