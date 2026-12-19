@@ -11,6 +11,7 @@ Usage :
     python tools/bench_suggestions.py --wav seg_xxx.wav --expected "corriger ça"
     python tools/bench_suggestions.py --wav a.wav --expected "mot A" \
         --wav b.wav --expected "mot B" --beam --json bench.json
+    python tools/bench_suggestions.py --cases tests/fixtures/hypothesis_cases.json --beam
 
 100 % local : aucun appel réseau si les modèles sont déjà présents.
 """
@@ -46,6 +47,7 @@ def read_wav_mono(path: Path) -> np.ndarray:
 
 
 def main() -> int:
+    """Lance le banc : cas du fichier JSON et/ou segments passés en ligne de commande."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wav", action="append", required=True, type=Path)
     parser.add_argument(
@@ -59,9 +61,36 @@ def main() -> int:
     parser.add_argument("--beam", action="store_true", help="comparer aussi PHENIX_BEAM=1")
     parser.add_argument("--model", default="onnx-community/whisper-large-v3-turbo")
     parser.add_argument("--json", type=Path, default=None, help="fichier de rapport JSON")
+    parser.add_argument(
+        "--cases",
+        type=Path,
+        default=None,
+        help="fichier JSON de cas (clés wav, expected, prompt optionnel) ; les WAV absents sont ignorés",
+    )
     args = parser.parse_args()
 
-    if args.expected and len(args.expected) != len(args.wav):
+    # Les cas sont chargés depuis le fichier (banc de régression) ou depuis la
+    # ligne de commande. Le prompt peut différer d'un cas à l'autre.
+    wavs = list(args.wav)
+    expected = list(args.expected)
+    prompts = [args.prompt] * len(wavs)
+    if args.cases is not None:
+        root = Path(__file__).resolve().parent.parent
+        data = json.loads(args.cases.read_text(encoding="utf-8"))
+        entries = data.get("cases", []) if isinstance(data, dict) else data
+        for entry in entries:
+            wav = Path(entry["wav"])
+            if not wav.is_absolute():
+                wav = root / wav
+            if not wav.exists():
+                print(f"WAV absent, cas ignoré : {wav}", file=sys.stderr)
+                continue
+            wavs.append(wav)
+            expected.append(str(entry.get("expected", "")))
+            prompts.append(entry.get("prompt", args.prompt))
+    if not wavs:
+        parser.error("aucun segment WAV à traiter")
+    if len(expected) != len(wavs):
         parser.error("--expected doit contenir une valeur par --wav")
 
     print("Chargement du moteur local (modèles en cache)...", flush=True)
@@ -69,13 +98,13 @@ def main() -> int:
     rows: list[dict] = []
     modes = ["greedy", "beam"] if args.beam else ["greedy"]
 
-    for idx, wav in enumerate(args.wav):
+    for idx, wav in enumerate(wavs):
         audio = read_wav_mono(wav)
-        expected = args.expected[idx] if idx < len(args.expected) else ""
+        want = expected[idx]
         for mode in modes:
             for rep in range(args.repeat):
                 result = engine.transcribe(
-                    audio, initial_prompt=args.prompt, beam_alternatives=(mode == "beam")
+                    audio, initial_prompt=prompts[idx], beam_alternatives=(mode == "beam")
                 )
                 origins = classify_alternatives(result.text, result.alternatives)
                 row = {
@@ -85,8 +114,8 @@ def main() -> int:
                     "text": result.text,
                     "total_ms": round(result.total_ms, 1),
                     "beam_ms": round(result.beam_ms, 1),
-                    "top3": top_k_contains(result.alternatives, expected, 3) if expected else None,
-                    "top9": top_k_contains(result.alternatives, expected, 9) if expected else None,
+                    "top3": top_k_contains(result.alternatives, want, 3) if want else None,
+                    "top9": top_k_contains(result.alternatives, want, 9) if want else None,
                     "origins": quality_counts(origins),
                     "alternatives": result.alternatives[:9],
                 }

@@ -1,0 +1,41 @@
+{
+  "description": "Cas de dictée mal reconnus relevés dans logs/session_trace.jsonl le 19/12 (retour utilisateur). Les WAV sont dans user_data/ (non versionné).",
+  "cases": [
+    {
+      "id": "dix-verses-190308",
+      "wav": "user_data/session_audio/seg_20261219_190308.wav",
+      "raw_stt": "Dix verses",
+      "expected": "diverses",
+      "alts": ["dix vers", "divers verses", "divers vers"],
+      "conf": 0.81,
+      "note": "Dictée « une base de données permettrait de faire des requêtes diverses ». Whisper a écrit « dix verses »."
+    },
+    {
+      "id": "dix-verres-190324",
+      "wav": "user_data/session_audio/seg_20261219_190324.wav",
+      "raw_stt": "Dix verres",
+      "expected": "diverses",
+      "alts": ["dix verses", "dix verts", "divers verres", "divers verts"],
+      "conf": 0.8,
+      "note": "Reprise de la même expression ; attendu déduit du contexte de la phrase."
+    },
+    {
+      "id": "dix-verses-190327",
+      "wav": "user_data/session_audio/seg_20261219_190327.wav",
+      "raw_stt": "Dix verses",
+      "expected": "diverses",
+      "alts": ["divers"],
+      "conf": 0.98,
+      "note": "Deuxième occurrence de « dix verses ». L'alternative « divers » existait bien dans le beam mais n'a pas été retenue."
+    },
+    {
+      "id": "parenthese-fermante-190444",
+      "wav": "user_data/session_audio/seg_20261219_190444.wav",
+      "raw_stt": "Parandise firmante",
+      "expected": "Parenthèse fermante",
+      "alts": [],
+      "conf": 0.58,
+      "note": "Faute dans la parenthèse signalée par l'utilisateur ; attendu déduit des commandes connues de l'application."
+    }
+  ]
+}

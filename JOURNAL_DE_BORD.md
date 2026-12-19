@@ -4,6 +4,15 @@
 
 ---
 
+### 74. Banc d'hypothèses : cas « dix verses » et faute de parenthèse (19/12)
+
+- L'utilisateur a confirmé que « dix verses » devait être **« diverses »** (réponse à la question restée vide, donnée ensuite à l'oral). Confirmation du §73.
+- Relevé dans `logs/session_trace.jsonl` (session `session_20261219_181219`) : 19:03:08 « Dix verses » (alts `dix vers / divers verses / divers vers`), 19:03:24 « Dix verres » (alts `dix verses / dix verts / divers verres / divers verts`), 19:03:27 « Dix verses » avec **`divers`** comme unique alternative (conf 0,98), et 19:04:44 « Parandise firmante » (la faute dans la parenthèse signalée par l'utilisateur). Les WAV existent dans `user_data/session_audio/`.
+- `tests/fixtures/hypothesis_cases.json` consigne ces 4 cas avec les alternatives **réellement journalisées**, le brut, la confiance et une note distinguant l'attendu confirmé de l'attendu déduit du contexte. Aucune donnée personnelle n'est versionnée : seuls les noms de fichiers sont référencés, les WAV restent locaux.
+- `tools/bench_suggestions.py` accepte `--cases` : il charge le fichier, ignore les WAV absents et applique un prompt par cas. Exemple : `python tools/bench_suggestions.py --cases tests/fixtures/hypothesis_cases.json --beam`.
+- Commentaire ajouté à l'issue #39 avec le tableau des 4 cas ; le plus instructif est 19:03:27 : l'alternative « divers » existait déjà dans le beam mais n'a pas été retenue — le problème vient du classement des hypothèses, pas seulement du garde-fou texte.
+- Suite complète mode CI : 347 passés / 3 skippés ; ruff vert. Aucune issue fermée avant test terrain.
+
 ### 73. Issue #48 — compilation SQLite du vocabulaire (19/12)
 
 - À la demande de l'utilisateur, issue #48 ouverte sous #38 : garder les fichiers texte comme source de vérité lisible/versionnable, puis compiler une base SQLite avec `sqlite3` (stdlib) pour des requêtes structurées et le multilingue. Schéma proposé `words(word, lang, oral, source)`, index + FTS5, API avec repli texte, aucune donnée personnelle versionnée, reconstruction reproductible en CI.
