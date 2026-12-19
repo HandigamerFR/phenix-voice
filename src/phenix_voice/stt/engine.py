@@ -29,6 +29,7 @@ import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
+from phenix_voice.stt.french_constraint import FrenchConstraint, expand_french_forms
 from phenix_voice.stt.mel import compute_log_mel_spectrogram
 
 
@@ -244,6 +245,29 @@ class WhisperDirectMLEngine:
         self.lang_token = self.tokenizer.token_to_id(f"<|{language}|>")
         self.transcribe_token = self.tokenizer.token_to_id("<|transcribe|>")
         self.notimestamps_token = self.tokenizer.token_to_id("<|notimestamps|>")
+
+        # Décodage contraint au français (prototype opt-in, 19/12). Le trie est
+        # construit une seule fois : lexique versionné + vocabulaire personnel
+        # (échappatoire pour les noms propres) + commandes et ponctuation dictée.
+        self.french_constraint: FrenchConstraint | None = None
+        if os.environ.get("PHENIX_CONSTRAIN_FRENCH", "0") == "1":
+            from phenix_voice.postprocess.agreement import load_agreement_lexicon
+            from phenix_voice.postprocess.homophones import load_homophone_index
+            from phenix_voice.postprocess.lexical_filter import load_personal_vocabulary
+            from phenix_voice.postprocess.phonetic_candidates import load_frequencies
+            from phenix_voice.postprocess.punctuation import EXPLICIT_SPOKEN_PUNCT_ENDINGS
+
+            allowed_words = (
+                set(load_frequencies())
+                | set(load_homophone_index()[0])
+                | set(load_personal_vocabulary())
+                | set(EXPLICIT_SPOKEN_PUNCT_ENDINGS)
+            )
+            for family in load_agreement_lexicon().values():
+                allowed_words.update(family)
+            self.french_constraint = FrenchConstraint(
+                self.tokenizer, self.eot_token, expand_french_forms(allowed_words)
+            )
 
         # Chargement des sessions ONNX (100 % local, zéro requête réseau)
         so = ort.SessionOptions()
@@ -487,6 +511,8 @@ class WhisperDirectMLEngine:
 
         for step in range(max_new_tokens):
             logits = apply_decode_constraints(logits, generated_tokens, step, self.eot_token)
+            if self.french_constraint is not None:
+                logits = self.french_constraint.mask(logits, generated_tokens)
 
             # Recherche ultra-rapide des 2 meilleurs tokens avant calcul des probabilités
             # (argpartition ≈ O(n), bien plus rapide qu'un tri complet sur le vocabulaire).
@@ -611,6 +637,8 @@ class WhisperDirectMLEngine:
                     logits_b, kv_b = _forced_step(tok, state)
                     for step in range(len(tokens), max_new_tokens):
                         logits_b = apply_decode_constraints(logits_b, tokens, step, self.eot_token)
+                        if self.french_constraint is not None:
+                            logits_b = self.french_constraint.mask(logits_b, tokens)
                         nxt = int(np.argmax(logits_b))
                         if nxt == self.eot_token:
                             break

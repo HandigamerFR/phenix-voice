@@ -4,6 +4,14 @@
 
 ---
 
+### 76. Prototype de décodage contraint au français (19/12)
+
+- Nouvelle dictée terrain : des mots hors français continuent d'être écrits. Relevé dans `session_trace.jsonl` : `hypoters`, `Paramétrie`, `Vergul`, `Moyinie`, `Véril`, `firmante`, `fassir`, `phance` — tous refusés par `is_real_word()` **et** par le lexique strict, mais le mode strict reste opt-in : le filtre existe, il n'est simplement pas appliqué. Exemple 19:51:09 : « Par une tasse firmante », alors que `par une tasse fermante` figurait dans les hypothèses.
+- L'utilisateur a choisi d'attaquer par le **décodage contraint** plutôt que par une moyenne acoustique ou l'activation immédiate du mode strict. Nuance consignée : Whisper moyenne déjà sur les tokens, ce qui manque est une contrainte sur le vocabulaire, pas une moyenne supplémentaire ; le moyennage aiderait plutôt à départager deux mots français. L'alignement audio/mot (#42) reste complémentaire pour la confiance par mot et les corrections paramétrées.
+- Nouveau module `stt/french_constraint.py` : trie de suites de tokens BPE construit à partir des mots autorisés, masquage des logits à chaque étape de décodage (chemins greedy **et** beam). Repli explicite si un préfixe est inconnu, pour ne jamais casser la dictée. Sources : Lexique383, mots MFA, vocabulaire personnel (échappatoire pour les noms propres voulus), commandes/ponctuation dictée, familles d'accords, plus une expansion morphologique générale (`-er` → `-é/-és/-ée/-ées`, `-ant` → `-ante/-antes`) qui couvre « paramétrer → paramétrées » et « fermant → fermante » sans inventer « hypoters ».
+- Branchement dans `stt/engine.py` derrière `PHENIX_CONSTRAIN_FRENCH=1` (opt-in, non activé par défaut). Coût mesuré : ~8 s de construction du trie pour 240 448 formes, une seule fois au démarrage.
+- Validation avec le vrai tokeniseur local : **bloqués** `hypoters`, `Paramétrie`, `Vergul`, `firmante` ; **décodables** `hypothèses`, `paramétrées`, `fermante`, `parenthèse fermante`, `diverses`, `virgule`. 6 nouveaux tests, suite complète mode CI 358 passés / 3 skippés, ruff vert. Aucune issue fermée ; à valider sur le terrain avant activation par défaut.
+
 ### 75. Prototype : prior de fréquence + candidats phonétiques (19/12)
 
 - À la demande de l'utilisateur, prototype local pour « comprendre » le contexte sans GPU ni réseau à l'exécution. Constat préalable : le modèle de langue local est **vide par défaut** (amorçage désactivé à cause de la quarantaine), la plausibilité est une liste codée en dur (score de base 0,85 pour tout), et le bon mot n'est souvent pas dans les hypothèses Whisper.

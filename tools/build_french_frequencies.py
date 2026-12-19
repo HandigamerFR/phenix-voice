@@ -46,8 +46,10 @@ def main() -> int:
                 frequency = float(fields[book_idx] or 0) + float(fields[film_idx] or 0)
             except ValueError:
                 continue
-            if frequency > 0:
-                totals[word] += frequency
+            # Les formes rares (fréquence 0) sont gardées : elles sont de vrais
+            # mots français et doivent rester décodables, contrairement aux
+            # pseudo-mots que la contrainte doit bloquer.
+            totals[word] = totals.get(word, 0.0) + frequency
 
     lines = [
         "# Fréquences Lexique383 (CC BY-SA 4.0) — livres + sous-titres.",
