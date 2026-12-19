@@ -4,6 +4,11 @@
 
 ---
 
+### 73. Issue #48 — compilation SQLite du vocabulaire (19/12)
+
+- À la demande de l'utilisateur, issue #48 ouverte sous #38 : garder les fichiers texte comme source de vérité lisible/versionnable, puis compiler une base SQLite avec `sqlite3` (stdlib) pour des requêtes structurées et le multilingue. Schéma proposé `words(word, lang, oral, source)`, index + FTS5, API avec repli texte, aucune donnée personnelle versionnée, reconstruction reproductible en CI.
+- Aucun code modifié sur ce point. L'exemple de dictée « dix verses » reste à préciser par l'utilisateur (mot attendu non confirmé) avant d'être ajouté au banc d'hypothèses.
+
 ### 72. Base française versionnée et garde-fou sur les mots inexistants (19/12)
 
 - Décision de l'utilisateur : ne pas publier la liste extraite de Dragon, mais reconstruire une base commune à partir de ressources générales. `tools/build_french_lexicon.py` génère `src/phenix_voice/resources/french_lexicon.txt` (**61 090 mots**) depuis `lexique_accords.tsv` (Lexique383, CC BY-SA 4.0), `french_common_words.txt` et `pluriels_irreguliers.txt`. Aucune donnée de `user_data/`, aucun export Dragon, aucun MFA dérivé.
