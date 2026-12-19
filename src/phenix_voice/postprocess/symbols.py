@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import unicodedata
 from pathlib import Path
 import re
 from typing import Mapping
@@ -340,12 +341,29 @@ def spelling_symbol(token: str) -> str | None:
     return None
 
 
+_TRAILING_PUNCT_RE = re.compile(r"([^\w\s]+)$", re.UNICODE)
+_PUNCT_ONLY_RE = re.compile(r"^[^\w\s]+$", re.UNICODE)
+
+
+def _punctuation_suffix(text: str) -> str:
+    """Signes de ponctuation collés en fin de jeton (« mot. » → « . »)."""
+    match = _TRAILING_PUNCT_RE.search((text or "").rstrip())
+    return match.group(1) if match else ""
+
+
+def _is_punctuation_only(text: str) -> bool:
+    """Vrai si le fragment ne contient que des signes (ex. « , »)."""
+    cleaned = (text or "").strip()
+    return bool(cleaned) and _PUNCT_ONLY_RE.match(cleaned) is not None
+
+
 def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
     """Extrait le fragment qui diffère entre « entendu » et « écrit » (décision 15/11).
 
     On aligne les deux phrases jeton à jeton (préfixe puis suffixe communs,
-    comparaison normalisée via `command_keys` — accents/casse/ponctuation de bord
-    ignorés) et on ne garde que la partie qui change :
+    comparaison insensible aux accents et à la casse mais **en conservant la
+    ponctuation**, sinon un simple changement de signe disparaît) et on ne garde
+    que la partie qui change :
     « … mon application Bergune. » / « … mon application Berghine » →
     (`Bergune.`, `Berghine`). La règle se déclenche ainsi au milieu d'une phrase
     ET sur le mot seul ; un fragment non exploitable renvoie `None` (repli sur
@@ -357,12 +375,24 @@ def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
         return None
 
     def _norm(token: str) -> str:
-        """Clé normalisée principale d'un jeton pour l'alignement préfixe/suffixe."""
-        keys = command_keys(token)
-        return keys[0] if keys else token
+        """Clé d'alignement : sans accents ni casse, mais ponctuation conservée."""
+        decomposed = unicodedata.normalize("NFKD", (token or "").casefold())
+        return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
     hn = [_norm(t) for t in hw]
     wn = [_norm(t) for t in ww]
+
+    # Les mots sont bons, seul un signe change (« un mot. » → « un mot, ») :
+    # ne pas faire croire que la phrase entière a été corrigée.
+    if hn == wn:
+        for heard_token, written_token in zip(hw, ww):
+            if heard_token == written_token:
+                continue
+            old_sign = _punctuation_suffix(heard_token)
+            new_sign = _punctuation_suffix(written_token)
+            if old_sign and new_sign:
+                return old_sign, new_sign
+        return None
 
     # Préfixe commun, jeton à jeton, s'arrêtant au premier écart ou à la fin
     # de l'une des deux séquences.
@@ -386,6 +416,14 @@ def split_spoken_fragment(heard: str, written: str) -> tuple[str, str] | None:
         " ".join(_norm(t) for t in written_frag.split())
     ):
         return None
+    # Si un seul signe de ponctuation a été corrigé, on ne garde que lui —
+    # même quand il était collé à un mot (« Bergune. » → « application, »).
+    old_sign = _punctuation_suffix(heard_frag)
+    new_sign = _punctuation_suffix(written_frag)
+    if new_sign and old_sign != new_sign:
+        return old_sign, new_sign
+    if _is_punctuation_only(written_frag) and old_sign:
+        return old_sign, written_frag.strip()
     return heard_frag, written_frag
 
 
@@ -461,7 +499,10 @@ class SpokenFormStore:
                 continue
             if heard_keys[0] == written_keys[0]:
                 continue
-            if len(heard_keys[0]) < 2:
+            punctuation_pair = _is_punctuation_only(cand_heard) and _is_punctuation_only(
+                cand_written
+            )
+            if len(heard_keys[0]) < 2 and not punctuation_pair:
                 continue
             self.forms[cand_heard] = cand_written
             self._rebuild_index()
@@ -548,10 +589,20 @@ class SpokenFormStore:
             return False
         if heard_keys[0] == written_keys[0]:
             return False
-        return len(heard_keys[0]) >= 2
+        punctuation_pair = _is_punctuation_only(heard) and _is_punctuation_only(written)
+        return len(heard_keys[0]) >= 2 or punctuation_pair
 
     def apply(self, text: str) -> str:
         """Applique les formes personnelles (priorité sur les règles générales)."""
-        if not text or not self._index:
+        if not text:
             return text
-        return _substitute(text, self._index, self._max_words).text
+        result = _substitute(text, self._index, self._max_words).text if self._index else text
+        # Les paires de ponctuation seule ne passent pas par le tokenizer de
+        # `command_keys` : on les applique en fin d'énoncé, une seule fois.
+        for heard, written in self.forms.items():
+            if not (_is_punctuation_only(heard) and _is_punctuation_only(written)):
+                continue
+            stripped = result.rstrip()
+            if stripped.endswith(heard):
+                result = stripped[: -len(heard)] + written
+        return result

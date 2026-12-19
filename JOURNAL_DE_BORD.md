@@ -4,6 +4,13 @@
 
 ---
 
+### 71. Fragment minimal pour les corrections de ponctuation (19/12)
+
+- Retour utilisateur : la première entrée de `spoken_forms.json` enregistrait toute la phrase (« Je teste … Bergune. » → « Je teste … application, ») alors que seul le signe changeait. Les mots inchangés ne doivent pas apparaître comme corrigés.
+- Correctif dans `symbols.py` : l'alignement préfixe/suffixe conserve désormais la ponctuation (auparavant `command_keys()` la retirait, ce qui masquait le changement). Quand un seul signe diffère, `split_spoken_fragment()` retourne `(ancien signe, nouveau signe)` ; `SpokenFormStore.add()` accepte ces paires courtes, `apply()` les applique en fin d'énoncé, et `set_pair()`/l'éditeur gardent la paire exacte quand l'utilisateur saisit volontairement une forme orale.
+- Exemple terrain : « … Bergune. » → « … application, » donne maintenant `.` → `,`.
+- 18 tests `symbols`, 15 tests éditeur verts ; suite complète mode CI 344 passés / 3 skippés. Les entrées déjà enregistrées ne sont pas réécrites automatiquement (données utilisateur) — à traiter séparément si l'utilisateur le demande.
+
 ### 70. Éditeur de vocabulaire : dictionnaire par défaut, pas historique (19/12)
 
 - Retour utilisateur après reprise : l'éditeur montrait des **tronçons de phrases dictées** au lieu d'un dictionnaire. Vérification : aucun fichier journal (`logs/*.jsonl`) n'est lu ; la source était `learned_rules.json` — 941 `utterance_rules` du type « il faisait ça → Effacer ça », issues des corrections validées — fusionnées avec les formes personnelles et les listes importées.

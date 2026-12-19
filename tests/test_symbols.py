@@ -157,6 +157,17 @@ def test_spoken_form_records_differing_fragment_only(tmp_path) -> None:
     assert store.apply("écoute Bergune s'il te plaît") == ("écoute Berghine s'il te plaît")
 
 
+def test_spoken_form_punctuation_only_change(tmp_path) -> None:
+    """Retour 19/12 : seul le signe change, les mots ne sont pas « corrigés »."""
+    store = SpokenFormStore(tmp_path / "forms.json")
+    heard = "Je teste une fois de plus mon application Bergune."
+    written = "Je teste une fois de plus mon application,"
+    assert store.add(heard, written)
+    assert store.last_recorded == (".", ",")
+    assert store.forms == {".": ","}
+    assert store.apply("un mot.") == "un mot,"
+
+
 def test_spoken_form_fragment_edits_middle_of_sentence(tmp_path) -> None:
     store = SpokenFormStore(tmp_path / "forms.json")
     assert store.add("il a dit salut hier", "il a dit bonjour hier")
