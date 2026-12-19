@@ -9,7 +9,8 @@
 - Retour utilisateur : la première entrée de `spoken_forms.json` enregistrait toute la phrase (« Je teste … Bergune. » → « Je teste … application, ») alors que seul le signe changeait. Les mots inchangés ne doivent pas apparaître comme corrigés.
 - Correctif dans `symbols.py` : l'alignement préfixe/suffixe conserve désormais la ponctuation (auparavant `command_keys()` la retirait, ce qui masquait le changement). Quand un seul signe diffère, `split_spoken_fragment()` retourne `(ancien signe, nouveau signe)` ; `SpokenFormStore.add()` accepte ces paires courtes, `apply()` les applique en fin d'énoncé, et `set_pair()`/l'éditeur gardent la paire exacte quand l'utilisateur saisit volontairement une forme orale.
 - Exemple terrain : « … Bergune. » → « … application, » donne maintenant `.` → `,`.
-- 18 tests `symbols`, 15 tests éditeur verts ; suite complète mode CI 344 passés / 3 skippés. Les entrées déjà enregistrées ne sont pas réécrites automatiquement (données utilisateur) — à traiter séparément si l'utilisateur le demande.
+- 18 tests `symbols`, 15 tests éditeur verts ; suite complète mode CI 344 passés / 3 skippés.
+- Sur validation de l'utilisateur, `tools/normalize_spoken_forms.py` a normalisé l'entrée existante en `.` → `,` avec sauvegarde datée (`user_data/spoken_forms.backup_20261219_181020.json`). Les quatre autres paires étaient déjà correctes. Vérification : `apply("un mot.")` → `"un mot,"`. Aucune donnée utilisateur n'est versionnée.
 
 ### 70. Éditeur de vocabulaire : dictionnaire par défaut, pas historique (19/12)
 
