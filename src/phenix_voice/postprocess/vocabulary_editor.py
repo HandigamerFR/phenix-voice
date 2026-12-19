@@ -2,9 +2,10 @@
 
 Deux responsabilités, sans Qt (testable seule) :
 
-- **lecture consolidée** : fusionne les paires déjà connues de l'application
-  (`spoken_forms.json`, `learned_rules.json`, vocabulaire Dragon personnel et
-  OCR) pour les montrer dans un tableau Forme orale / Forme écrite ;
+- **lecture du dictionnaire** : montre par défaut uniquement les paires
+  personnelles écrites/orales (`spoken_forms.json`) — c'est un dictionnaire
+  éditable, pas un historique des souffles. Les règles apprises et les
+  vocabulaires de référence ne sont inclus que sur demande explicite ;
 - **écriture** : créer, modifier ou supprimer une paire orale → écrite sans
   dépendre d'un souffle récent, puis rafraîchir immédiatement les caches
   (`load_personal_vocabulary()` et `strict_lexicon.refresh()`).
@@ -103,11 +104,16 @@ class VocabularyEditor:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def entries(self) -> list[VocabularyEntry]:
-        """Toutes les paires connues, dédupliquées, regroupées par source.
+    def entries(
+        self, *, include_learned: bool = False, include_reference: bool = False
+    ) -> list[VocabularyEntry]:
+        """Paires du dictionnaire personnel, dédupliquées, avec provenance.
 
-        L'ordre est stable : formes orales personnelles (modifiables) d'abord,
-        puis règles apprises, vocabulaire Dragon importé et OCR.
+        Par défaut, seules les formes orales personnelles sont retournées :
+        l'éditeur doit montrer un dictionnaire, pas l'historique des
+        corrections. `include_learned` ajoute les règles apprises (issues des
+        validations) et `include_reference` les vocabulaires importés, pour un
+        affichage technique sur demande.
         """
         result: list[VocabularyEntry] = []
         seen: set[tuple[str, str]] = set()
@@ -127,28 +133,30 @@ class VocabularyEditor:
         for spoken, written in sorted(self._store().forms.items(), key=_sort_pair):
             add(spoken, written, SOURCE_SPOKEN_FORMS, editable=True)
 
-        rules = self._read_json(self.rules_path)
-        for bucket in ("word_rules", "utterance_rules"):
-            raw = rules.get(bucket)
-            if isinstance(raw, dict):
-                for spoken, written in sorted(raw.items(), key=_sort_pair):
-                    add(str(spoken), str(written), SOURCE_LEARNED_RULES)
+        if include_learned:
+            rules = self._read_json(self.rules_path)
+            for bucket in ("word_rules", "utterance_rules"):
+                raw = rules.get(bucket)
+                if isinstance(raw, dict):
+                    for spoken, written in sorted(raw.items(), key=_sort_pair):
+                        add(str(spoken), str(written), SOURCE_LEARNED_RULES)
 
-        personal = self._read_json(self.dragon_personal_path)
-        for word in sorted((str(w) for w in (personal.get("words") or ())), key=str.casefold):
-            add("", word, SOURCE_DRAGON_PERSONAL)
+        if include_reference:
+            personal = self._read_json(self.dragon_personal_path)
+            for word in sorted((str(w) for w in (personal.get("words") or ())), key=str.casefold):
+                add("", word, SOURCE_DRAGON_PERSONAL)
 
-        for path in self.dragon_ocr_paths:
-            data = self._read_json(path)
-            items = data.get("entries") or data.get("pairs") or ()
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                add(
-                    str(item.get("oral") or ""),
-                    str(item.get("written") or ""),
-                    SOURCE_DRAGON_OCR,
-                )
+            for path in self.dragon_ocr_paths:
+                data = self._read_json(path)
+                items = data.get("entries") or data.get("pairs") or ()
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    add(
+                        str(item.get("oral") or ""),
+                        str(item.get("written") or ""),
+                        SOURCE_DRAGON_OCR,
+                    )
         return result
 
     # ------------------------------------------------------------------

@@ -103,7 +103,24 @@ def test_store_update_refuses_collision_and_invalid_pairs(tmp_path) -> None:
 # --- Lecture consolidée des sources -----------------------------------------
 
 
-def test_entries_merge_all_sources(tmp_path) -> None:
+def test_entries_dictionary_only_by_default(tmp_path) -> None:
+    """L'éditeur est un dictionnaire, pas l'historique des souffles corrigés."""
+    editor = _editor(tmp_path)
+    _write_json(editor.spoken_forms_path, {"forms": {"bord une": "Bordure"}})
+    _write_json(
+        editor.rules_path,
+        {
+            "word_rules": {"truc": "chose"},
+            "utterance_rules": {"il fait ça": "Effacer ça"},
+        },
+    )
+    _write_json(editor.dragon_personal_path, {"words": ["OpenCode"]})
+    entries = editor.entries()
+    assert [(e.spoken, e.written) for e in entries] == [("bord une", "Bordure")]
+    assert all(e.source == SOURCE_SPOKEN_FORMS and e.editable for e in entries)
+
+
+def test_entries_merge_all_sources_when_requested(tmp_path) -> None:
     editor = _editor(tmp_path)
     _write_json(editor.spoken_forms_path, {"forms": {"bord une": "Bordure"}})
     _write_json(
@@ -125,7 +142,7 @@ def test_entries_merge_all_sources(tmp_path) -> None:
         },
     )
 
-    entries = editor.entries()
+    entries = editor.entries(include_learned=True, include_reference=True)
     by_source = {}
     for entry in entries:
         by_source.setdefault(entry.source, []).append(entry)
@@ -146,7 +163,9 @@ def test_entries_deduplicate_identical_pairs(tmp_path) -> None:
     editor = _editor(tmp_path)
     _write_json(editor.spoken_forms_path, {"forms": {"pareil": "Identique"}})
     _write_json(editor.rules_path, {"word_rules": {"pareil": "identique"}})
-    pairs = [(e.spoken.casefold(), e.written.casefold()) for e in editor.entries()]
+    pairs = [
+        (e.spoken.casefold(), e.written.casefold()) for e in editor.entries(include_learned=True)
+    ]
     assert pairs.count(("pareil", "identique")) == 1
 
 
@@ -272,6 +291,20 @@ def test_window_filter_narrows_rows(qapp, tmp_path) -> None:
     assert win.table.rowCount() == 1
     win.filter_edit.setText("source inconnue")
     assert win.table.rowCount() == 0
+    win.close()
+
+
+def test_window_hides_learned_history_by_default(qapp, tmp_path) -> None:
+    editor = _editor(tmp_path)
+    assert editor.add_pair("Bergune", "Berghine")
+    _write_json(
+        editor.rules_path,
+        {"utterance_rules": {"il fait ça": "Effacer ça"}},
+    )
+    win = VocabularyEditorWindow(editor=editor)
+    win.open_with()
+    assert win.table.rowCount() == 1
+    assert win.table.item(0, 0).text() == "Bergune"
     win.close()
 
 

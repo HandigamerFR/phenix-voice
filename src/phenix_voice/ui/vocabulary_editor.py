@@ -68,7 +68,7 @@ class VocabularyEditorWindow(QWidget):
         outer.setSpacing(6)
 
         title = QLabel(
-            "📖 Vocabulaire local — créez/modifiez/supprimez les paires "
+            "📖 Dictionnaire local — créez/modifiez/supprimez les paires "
             "« forme orale → forme écrite » sans dictée préalable."
         )
         title.setWordWrap(True)

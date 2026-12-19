@@ -4,6 +4,12 @@
 
 ---
 
+### 70. Éditeur de vocabulaire : dictionnaire par défaut, pas historique (19/12)
+
+- Retour utilisateur après reprise : l'éditeur montrait des **tronçons de phrases dictées** au lieu d'un dictionnaire. Vérification : aucun fichier journal (`logs/*.jsonl`) n'est lu ; la source était `learned_rules.json` — 941 `utterance_rules` du type « il faisait ça → Effacer ça », issues des corrections validées — fusionnées avec les formes personnelles et les listes importées.
+- Correctif : `VocabularyEditor.entries()` ne retourne par défaut que `spoken_forms.json` (paires modifiables). Les règles apprises et les vocabulaires de référence ne sont inclus que via `include_learned` / `include_reference` sur demande. Titre de la fenêtre : « Dictionnaire local ».
+- Validation : 15 tests de l'éditeur verts, suite complète en mode CI 343 passés / 3 skippés, ruff vert. Aucune issue fermée.
+
 ### 69. Fil d'accueil des Discussions (10/12)
 
 - Discussion **#47** créée dans la catégorie Announcements : « Bienvenue — point d'entrée pour les contributeurs ». Elle résume le projet (100 % local, AMD sans CUDA, GPLv3, < 25 % terminé), les fichiers de départ, les six catégories du forum, les vérifications avant PR (rebase, pytest en mode CI, ruff), la règle « aucune issue fermée avant test terrain » et l'interdiction de publier des données personnelles.
