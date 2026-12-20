@@ -19,7 +19,7 @@ correspond à aucun mot connu, le masque est désactivé pour cette étape.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import numpy as np
 
@@ -32,14 +32,16 @@ class _Node:
     terminal: bool = False
 
 
-def expand_french_forms(words: Iterable[str]) -> set[str]:
+def expand_french_forms(
+    words: Iterable[str], validator: Callable[[str], bool] | None = None
+) -> set[str]:
     """Ajoute les flexions régulières des bases réelles connues.
 
     Règles générales, aucun mot écrit à la main : un verbe du premier groupe
     donne ses formes en `-é/-és/-ée/-ées`, un adjectif en `-ant` ses formes
-    `-ante/-antes`. Cela couvre par exemple « paramétrer → paramétrées » et
-    « fermant → fermante », absents de Lexique383 mais présents en français,
-    sans pour autant inventer « hypoters » (aucune base « hypoter » connue).
+    `-ante/-antes`. Un `validator` (typiquement `is_real_word`) écarte les
+    dérivées grossières : « laurier » est un nom et ne doit pas produire
+    « lauriée », même si la règle morphologique le formule.
     """
     result = {word for word in words if word}
     for word in list(result):  # copie : on ajoute des formes pendant le parcours
@@ -54,8 +56,9 @@ def expand_french_forms(words: Iterable[str]) -> set[str]:
             stem = folded[:-3]
             variants.update((stem + "ante", stem + "antes"))
         for variant in variants:
-            result.add(variant)
-            result.add(variant.capitalize())
+            for form in (variant, variant.capitalize()):
+                if validator is None or validator(form):
+                    result.add(form)
     return result
 
 

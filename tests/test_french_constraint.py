@@ -54,6 +54,13 @@ def test_regular_inflections_cover_real_words_without_inventing() -> None:
     assert "hypoters" not in expanded
 
 
+def test_inflections_are_validated() -> None:
+    """Retour terrain 20/12 : « laurier » ne doit pas produire « lauriée »."""
+    expanded = expand_french_forms({"laurier"}, lambda word: word != "lauriée")
+    assert "lauriée" not in expanded
+    assert "laurier" in expanded
+
+
 def test_elisions_cover_real_words() -> None:
     elisions = expand_elisions({"homme", "il", "arbre", "table"})
     assert "l'homme" in elisions

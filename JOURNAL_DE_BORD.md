@@ -4,6 +4,14 @@
 
 ---
 
+### 78. Fuite restante dans l'expansion morphologique (20/12)
+
+- La session d'application du 20/12 (01:36 → 01:37) s'est terminée par un `session_end` normal : les arrêts vus auparavant venaient des redémarrages du serveur d'exécution, pas d'un crash.
+- Analyse des dictées du 19/12 23:27 faites avec la version corrigée : trois formes non françaises passaient encore — `Lauriée`, `Anecdotié`, `Maisets`. Cause : l'expansion `-er → -é/-és/-ée/-ées` s'appliquait à des **noms** ; `laurier` générait `lauriée`, qui devenait un mot autorisé.
+- Correctif : `expand_french_forms()` accepte un validateur ; toutes les formes générées passent par `is_real_word()` avant d'entrer dans le trie. `laurier`, `anecdoter` et consorts ne produisent plus de pseudo-mots, tandis que `paramétrées` et `fermante` restent valides.
+- Vérifié avec le vrai tokeniseur : `Vir`, `Devent`, `Épast`, `Évangélis`, `Enqu'être`, `Complét'emmenant`, `hypoters`, `soest`, `Lauriée`, `Anecdotié`, `Maisets` sont **bloqués** ; `hypothèses`, `paramétrées`, `fermante`, `parenthèse fermante`, `l'homme`, `diverses`, `virgule`, `aujourd'hui` restent **décodables**.
+- Tests : 361 passés / 3 skippés, ruff vert. Aucune issue fermée avant test terrain.
+
 ### 77. Correction du décodage contraint et nettoyage du MFA à la source (19/12)
 
 - Retour terrain après lancement : les mots inconnus n'avaient pas disparu, et des apostrophes apparaissaient au milieu de mots (`Enqu'être`, `Complét'emmenant`, `Complét'emmen`). Analyse du prototype : le masque autorisait la **fin de transcription** et les **séparateurs** même sur un mot inachevé — le décodeur pouvait donc s'arrêter sur un préfixe valide (`Vir` = préfixe de `viril`, `Épast` = `É` + `past`).

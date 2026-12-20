@@ -277,7 +277,7 @@ class WhisperDirectMLEngine:
             }
             allowed_words |= expand_elisions(common_words)
             self.french_constraint = FrenchConstraint(
-                self.tokenizer, self.eot_token, expand_french_forms(allowed_words)
+                self.tokenizer, self.eot_token, expand_french_forms(allowed_words, is_real_word)
             )
 
         # Chargement des sessions ONNX (100 % local, zéro requête réseau)
